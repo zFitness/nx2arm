@@ -859,7 +859,7 @@ static int ovm_bit(int it) { return it == OVM_OVERLAY ? 0 : it == OVM_RUMBLE ? 1
 static void ov_menu_panel(const ov_canvas *cv, int st, int position) {
     float p[4] = {0, 0, (float)cv->w, (float)cv->h}, r[4]; ov_menu_rowrect(p, 0, r);
     float rh = r[3], rw = r[2], gap = rh * 0.35f, sh = rh * 0.40f, sw = sh * 1.85f;
-    int tab = (st >> 8 & 1) | (st >> 19 & 1) << 1 | (st >> OVM_TAB_BIT2 & 1) << 2, sel = (st >> 4 & 15) - 1, op = OV_OPACITY_MIN + 5 * (st >> 9 & 15), fo = dm_fps_opts();   // (bits 9..12: the opacity step, 13..15: the sharpness step)
+    int tab = (st >> 8 & 1) | (st >> 19 & 1) << 1 | (st >> OVM_TAB_BIT2 & 1) << 2, sel = ov_menu_unpack_focus(st), op = OV_OPACITY_MIN + 5 * (st >> 9 & 15), fo = dm_fps_opts();   // (bits 9..12: the opacity step, 13..15: the sharpness step)
     float offset = fmaxf(0, fminf(ov_menu_scroll_rows(position), ov_menu_scroll_limit(tab)));
     int is = (int)fmaxf(1, roundf(rh * 0.30f / PF_CAP));
     for (; is > 1; is--) {   // the widest row: its label, a gap and its control
@@ -888,7 +888,7 @@ static void ov_menu_panel(const ov_canvas *cv, int st, int position) {
         float shift = in_body ? top : 0, slot = ov_menu_scroll_slot(tab, offset, row), paint_p[4] = {p[0], p[1] - shift, p[2], p[3]};
         r[1] -= shift; float cy = r[1] + rh / 2, x1 = r[0] + rw - rh * 0.15f;
         if (it < 0) continue;
-        if (row == sel) cv_rrect(target, r[0], r[1] + rh * 0.08f, r[0] + rw, r[1] + rh * 0.92f, rh * 0.14f, C_HI);
+        if (row == sel && it != OVM_RESUME) cv_rrect(target, r[0], r[1] + rh * 0.08f, r[0] + rw, r[1] + rh * 0.92f, rh * 0.14f, C_HI);
         if (it == OVM_TAB) {   // the tabs: a segmented bar, the open one filled
             float th = rh * 0.62f, tw = rw / OVM_TABS;
             cv_rrect(target, r[0], cy - th / 2, r[0] + rw, cy + th / 2, th / 2, C_OFF);
@@ -902,6 +902,10 @@ static void ov_menu_panel(const ov_canvas *cv, int st, int position) {
         }
         if (it == OVM_RESUME) {   // the bottom row: Exit game on the left half, Resume on the right, each centred in its half (menu_touch splits at the same midline)
             cv_rrect(target, r[0], r[1], r[0] + rw, r[1] + 1, 0.5f, C_LINE);
+            if (sel == OVM_FOCUS_EXIT || sel == row) {
+                float x = r[0] + (sel == row ? rw / 2 : 0);
+                cv_rrect(target, x, r[1] + rh * 0.08f, x + rw / 2, r[1] + rh * 0.92f, rh * 0.14f, C_HI);
+            }
             const char *x = dm_menu_exit_armed() ? TR("Exit game?", "退出游戏?") : ovm_label(OVM_EXIT), *w = ovm_label(OVM_RESUME);
             cv_text(target, r[0] + rw / 4 - cv_text_w(x, is) / 2, cy, x, is, dm_menu_exit_armed() ? C_ACCENT : C_WHITE);
             cv_text(target, r[0] + rw * 3 / 4 - cv_text_w(w, is) / 2, cy, w, is, C_ACCENT);
@@ -918,7 +922,7 @@ static void ov_menu_panel(const ov_canvas *cv, int st, int position) {
             cv_rrect(target, t[0], t[1] - th / 2, t[0] + f * t[2], t[1] + th / 2, th / 2, C_ACCENT);
             cv_disc(target, t[0] + f * t[2], t[1], kr, C_WHITE);
             char v[8]; snprintf(v, sizeof v, "%d%%", val); cv_text(target, x1 - cv_text_w(v, is), cy, v, is, C_WHITE);
-        } else if (it == OVM_EXPORT && (st >> 20 & 7) != OVX_IDLE) {   // the export's outcome in place of its button: its name, or why there is none
+        } else if (it == OVM_EXPORT && (st >> 20 & 3) != OVX_IDLE) {   // the export's outcome in place of its button: its name, or why there is none
             char nm[64], v[80]; int x = dm_save_note(nm, sizeof nm), vs = is;
             snprintf(v, sizeof v, "%s", x == OVX_BUSY ? TR("Exporting...", "导出中...") : x == OVX_DONE ? nm : x == OVX_NOSAVE ? TR("No save yet", "还没有存档") : TR("Failed", "失败"));
             while (vs > 1 && cv_text_w(v, vs) > rw - cv_text_w(lbl, is) - gap - rh * 0.3f) vs--;
@@ -1905,7 +1909,8 @@ static enum present_result present_window(vkimg_t *im, const int crop[4], double
     cy = vk_window_bottom_up() ? cy + ch - sp[1] - sp[3] : cy + sp[1]; cx += sp[0]; cw = sp[2]; ch = sp[3];
     vk_pic_set((float)pic[0] / g_sext.width, (float)pic[1] / g_sext.height, (float)pic[2] / g_sext.width, (float)pic[3] / g_sext.height);
     int external = dm_external_active();
-    int ovm = external ? 0 : dm_overlay_visible(), menu = external ? -1 : dm_menu_state(), fps = dm_overlay_fps();
+    // The gamepad stays off the TV, but the controller still needs to see the pause menu there.
+    int ovm = external ? 0 : dm_overlay_visible(), menu = dm_menu_state(), fps = dm_overlay_fps();
     int ui = dmui_wants_frame ? dmui_wants_frame() : 0;   // the shared menu's pixels are wanted this frame (menu open)
     if (ui && dmui_vk_ensure) {   // once, lazily: the backend forms on this thread (the context's owner); its own submits take the queue mutex
         dmui_vk_info ii = {};

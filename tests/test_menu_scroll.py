@@ -62,6 +62,19 @@ int main(int argc,char **argv) {
         uint8_t *pixels=calloc((size_t)w*h,4);assert(pixels);
         int state=(1<<8)|(((60-OV_OPACITY_MIN)/5)<<9)|(3<<13);
         ov_canvas cv={pixels,w,0,0,w,h};ov_menu_panel(&cv,state,0);
+        float footer[4]; ov_menu_rowrect((float[4]){0,0,w,h},OVM_VIEW_ROWS-1,footer);
+        size_t left=4*((size_t)(footer[1]+footer[3]*.25f)*w+(unsigned)(footer[0]+footer[2]*.25f));
+        size_t right=4*((size_t)(footer[1]+footer[3]*.25f)*w+(unsigned)(footer[0]+footer[2]*.75f));
+        uint8_t plain_left[4], plain_right[4];
+        memcpy(plain_left,pixels+left,4); memcpy(plain_right,pixels+right,4);
+        memset(pixels,0,(size_t)w*h*4);
+        ov_menu_panel(&cv,state|ov_menu_pack_focus(OVM_FOCUS_EXIT),0);
+        assert(memcmp(pixels+left,plain_left,4)!=0 && memcmp(pixels+right,plain_right,4)==0);
+        memset(pixels,0,(size_t)w*h*4);
+        ov_menu_panel(&cv,state|ov_menu_pack_focus(OVM_ROWS-1),0);
+        assert(memcmp(pixels+right,plain_right,4)!=0 && memcmp(pixels+left,plain_left,4)==0);
+        memset(pixels,0,(size_t)w*h*4);
+        ov_menu_panel(&cv,state,0);
         float r[4];ov_menu_rowrect((float[4]){0,0,w,h},1,r);
         // Compare the actual body label to a reference drawn at the intended scale in this language.
         uint8_t *expected=calloc((size_t)w*h,4);assert(expected);
@@ -135,12 +148,12 @@ enum { AMOTION_EVENT_ACTION_DOWN, AMOTION_EVENT_ACTION_UP, AMOTION_EVENT_ACTION_
 typedef struct { int32_t id; float x, y; } dm_front_pointer;   // front_input.h's pointer (jni.h is not on the host include path)
 static _Atomic int g_edit, g_set_sharp, g_sp_on, g_set_opacity = 60, g_set_fg_target = 60, g_set_display;
 static void menu_display(int v) { atomic_store(&g_set_display, v); }
-static int actions, last_action = -1;
+static int actions, last_action = -1, exit_armed_before_action;
 static void dm_overlay_redraw(void) {}
 static void dm_haptics_android_tap(void) {}
 static void settings_save(void) {}
 static int ctl_at(float x,float y,float W,float H) { (void)x;(void)y;(void)W;(void)H;return -1; }
-static void menu_do(int item) { actions++; last_action=item; }
+static void menu_do(int item) { actions++; last_action=item; exit_armed_before_action=dm_menu_exit_armed(); }
 static void menu_close(void) {}
 static void ed_key(uint64_t bit) { (void)bit; }
 static void sp_key(uint64_t bit) { (void)bit; }
@@ -152,6 +165,12 @@ static void touch(int action, float x, float y, float W, float H) {
     menu_touch(&fin, W, H);
 }
 int main(void) {
+    // None, every row and both footer targets must survive with every tab and the export phase set.
+    for (int focus=-1;focus<=OVM_FOCUS_EXIT;focus++) {
+        int packed=ov_menu_pack_focus(focus);
+        assert(!(packed & ((1<<8)|(1<<19)|(3<<20)|(1<<OVM_TAB_BIT2))));
+        assert(ov_menu_unpack_focus(packed | (1<<8) | (1<<19) | (2<<20) | (1<<OVM_TAB_BIT2))==focus);
+    }
     const float screens[][2]={{915,412},{1216,760},{3168,1440},{1080,2400}};
     for (unsigned n=0;n<sizeof screens/sizeof *screens;n++) {
         float W=screens[n][0], H=screens[n][1], p[4], r[4]; ov_menu_rect(W,H,p);
@@ -237,6 +256,22 @@ int main(void) {
             assert(ov_menu_item(1,hi)>=0 && ov_menu_scroll_rowrect(p,1,offset,hi,r));   // (the Game tab: the keys walk its thirteen rows)
             if(hi>0 && hi<OVM_ROWS-1) {float slot=ov_menu_scroll_slot(1,offset,hi);assert(slot>=1 && slot+1<=OVM_VIEW_ROWS-1);}
         }
+        atomic_store(&g_menu_hi,0); actions=0;
+        menu_key(DM_BTN_UP);
+        assert(atomic_load(&g_menu_hi)==OVM_ROWS-1);
+        menu_key(DM_BTN_LEFT);
+        assert(atomic_load(&g_menu_hi)==OVM_FOCUS_EXIT);
+        menu_key(DM_BTN_A);
+        assert(last_action==OVM_EXIT && !exit_armed_before_action && actions==1);
+        atomic_store(&g_menu_exit_armed,1);   // menu_do normally arms the exit on the first press
+        menu_key(DM_BTN_RIGHT);
+        assert(atomic_load(&g_menu_hi)==OVM_ROWS-1 && atomic_load(&g_menu_exit_armed)==0);
+        menu_key(DM_BTN_A);
+        assert(last_action==OVM_RESUME && actions==2);
+        menu_key(DM_BTN_LEFT);
+        atomic_store(&g_menu_exit_armed,1);
+        menu_key(DM_BTN_A);
+        assert(last_action==OVM_EXIT && exit_armed_before_action && actions==3);
         atomic_store(&g_menu_scroll,6*OVM_SCROLL_UNITS); atomic_store(&g_menu_hi,11); menu_key(DM_BTN_A);
         assert(last_action==OVM_FG_IMPORT);
         atomic_store(&g_menu_hi,13); menu_key(DM_BTN_A);

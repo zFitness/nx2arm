@@ -306,6 +306,7 @@ static const char *const OVM_TAB_NAMES_ZH[OVM_TABS] = {"手柄", "游戏", "计�
 int dm_touch_passthrough(void);
 #define OVM_TAB_NAMES (dm_ui_zh() ? OVM_TAB_NAMES_ZH : OVM_TAB_NAMES_EN)
 #define OVM_ROWS (OVM_PER_TAB + 2)   // logical row capacity: tabs, body actions, Resume
+#define OVM_FOCUS_EXIT OVM_ROWS    // the second focus target on the footer row
 #define OVM_VISIBLE 5              // fixed-size body viewport; extra items scroll instead of shrinking all text
 #define OVM_VIEW_ROWS (OVM_VISIBLE + 2)
 #define OVM_SCROLL_UNITS 1024      // fixed-point rows for continuous dragging, with no row snapping
@@ -348,12 +349,21 @@ static inline int ov_menu_item(int tab, int row) {
 #define OV_OPACITY_MAX 80
 // what the menu shows (-1 = closed): bit 0 the gamepad is on, bit 1 rumble is on, bit 2 docked, bit 3 the frame rate shown, bits 4..7 the highlighted row + 1
 // (0 = none), bit 8 the open tab's first bit and bit 19 its second (the Counter and Style tabs), bits 9..12 the opacity as steps of 5 from OV_OPACITY_MIN,
-// bits 13..15 the sharpness in 25 percent steps, bit 23 the super resolution is on, bits 20..22 the last export's outcome (OVX_*), bit 24 the open tab's third bit
+// bits 13..15 the sharpness in 25 percent steps, bits 20..21 the export phase (idle, busy, completed), bit 22 the highlighted row's fifth bit,
+// bit 23 the super resolution is on, bit 24 the open tab's third bit
 // (with bits 8 and 19, five tabs), bits 25..27 the frame-generation flags below, bit 28 the face buttons by label, bit 29 Exit game armed (the bottom row's "Exit game?" prompt),
 // bit 30 the change toggle for rows that have no bit of their own (the counter options, the stick area, the frame-rate limit, the GPU turbo: the panel reads
 // their live values and the toggle draws it again); bit 31 is never set (a negative state reads as "no menu", which is how a closed one is named). Bit 16: the text entry's panel instead (its edit
 // count below); bit 17: the layout editor (OVE_ST_* below); bit 18: the save picker (OVS_ST)
 #define OVM_TAB_BIT2 24   // dm_menu_state's tab third bit (bits 8 and 19 are the first two): both fronts pack it and the presenter decodes it
+#define OVM_FOCUS_HIGH_BIT 22
+static inline int ov_menu_pack_focus(int focus) {
+    unsigned value = (unsigned)(focus + 1);
+    return ((value & 15) << 4) | ((value >> 4) << OVM_FOCUS_HIGH_BIT);
+}
+static inline int ov_menu_unpack_focus(int state) {
+    return (((state >> 4) & 15) | (((state >> OVM_FOCUS_HIGH_BIT) & 1) << 4)) - 1;
+}
 #define OVM_FRAMEGEN_BIT 25
 #define OVM_FG_AVAILABLE_BIT 26
 #define OVM_FG_UNCAPPED_BIT 27

@@ -786,10 +786,12 @@ int dm_menu_state(void) {
     if (atomic_load(&g_edit)) return OVE_ST | atomic_load(&g_ed_st);
     if (atomic_load(&g_sp_on)) return OVS_ST | (atomic_load(&g_sp_hi) + 1) << 4 | (atomic_load(&g_sp_ver) & 255) << 20;
     int lossless = vk_lsfg_available();
-    return atomic_load(&g_set_overlay) | atomic_load(&g_set_rumble) << 1 | (dm_opmode() != 0) << 2 | atomic_load(&g_set_fps) << 3 | (atomic_load(&g_menu_hi) + 1) << 4 |
+    int export_state = atomic_load(&g_sv_st);
+    int export_phase = export_state <= OVX_BUSY ? export_state : 2;   // the renderer reads the completed result from dm_save_note
+    return atomic_load(&g_set_overlay) | atomic_load(&g_set_rumble) << 1 | (dm_opmode() != 0) << 2 | atomic_load(&g_set_fps) << 3 | ov_menu_pack_focus(atomic_load(&g_menu_hi)) |
            (atomic_load(&g_menu_tab) & 1) << 8 | (atomic_load(&g_menu_tab) >> 1 & 1) << 19 |
            (atomic_load(&g_set_opacity) - OV_OPACITY_MIN) / 5 << 9 | (atomic_load(&g_set_sharp) / 25) << 13 |
-           (atomic_load(&g_sv_st) & 7) << 20 | ((atomic_load(&g_menu_tab) >> 2 & 1) << OVM_TAB_BIT2) | pad_labels() << 28 | atomic_load(&g_set_sr) << 23 |
+           export_phase << 20 | ((atomic_load(&g_menu_tab) >> 2 & 1) << OVM_TAB_BIT2) | pad_labels() << 28 | atomic_load(&g_set_sr) << 23 |
            (lossless && atomic_load(&g_set_framegen)) << OVM_FRAMEGEN_BIT | lossless << OVM_FG_AVAILABLE_BIT |
            (dm_framegen_target() == 0) << OVM_FG_UNCAPPED_BIT |
            atomic_load(&g_menu_exit_armed) << 29 | (atomic_load(&g_fps_ver) & 1) << 30;
@@ -1001,13 +1003,11 @@ static void menu_touch(const struct dm_front_input *in, float W, float H) {   //
     int c = ctl_at(x, y, W, H), row = c >= 0 && OV_CTLS[c].kind == OV_MENU ? -3 : ov_menu_scroll_row_at(x, y, W, H, tab, offset);
     float slot = ov_menu_scroll_slot(tab, offset, row);
     int item = row >= 0 ? ov_menu_item(tab, row) : -1;
+    float mid = p[0] + p[2] / 2;
+    int focus = item == OVM_RESUME && x < mid ? OVM_FOCUS_EXIT : row;
     if (act == AMOTION_EVENT_ACTION_DOWN || act == AMOTION_EVENT_ACTION_POINTER_DOWN) {
         if (g_menu_ptr >= 0) return;
-        {   // an armed Exit game goes back to plain on a press anywhere but its own half of the bottom row (a tab, a slider, a scroll, another row)
-            int on_exit = 0;
-            if (item == OVM_RESUME) { float rr[4]; ov_menu_scroll_rowrect(p, tab, offset, row, rr); on_exit = x < rr[0] + rr[2] / 2; }
-            if (!on_exit) atomic_store(&g_menu_exit_armed, 0);
-        }
+        if (focus != OVM_FOCUS_EXIT) atomic_store(&g_menu_exit_armed, 0);
         g_menu_ptr = id; g_menu_row = row;
         g_menu_down_y = y; g_menu_down_scroll = atomic_load(&g_menu_scroll); g_menu_scrolled = 0;
         g_menu_can_scroll = row > 0 && row < OVM_ROWS - 1 && item != OVM_OPACITY && item != OVM_SHARP && ov_menu_scroll_limit(tab) > 0;
@@ -1015,7 +1015,7 @@ static void menu_touch(const struct dm_front_input *in, float W, float H) {   //
         if (item == OVM_TAB) menu_tab(ov_menu_tab_at(x, p));   // a tab opens as the finger touches it
         else if (item == OVM_OPACITY) menu_opacity(ov_menu_track_value(x, p, slot));
         else if (item == OVM_SHARP) menu_sharp(ov_menu_track_pct(x, p, slot));
-        if (row >= 0) { atomic_store(&g_menu_hi, item >= 0 ? row : -1); dm_overlay_redraw(); }
+        if (row >= 0) { atomic_store(&g_menu_hi, item >= 0 ? focus : -1); dm_overlay_redraw(); }
     } else if (act == AMOTION_EVENT_ACTION_MOVE && g_menu_ptr >= 0 && g_menu_row >= 0) {   // the slider follows the finger; another row's highlight follows it off the row and back
         for (int k = 0; k < in->pointers; k++) if ((in->p[k].id & 31) == g_menu_ptr) {
             float kx = in->p[k].x, ky = in->p[k].y;
@@ -1031,6 +1031,7 @@ static void menu_touch(const struct dm_front_input *in, float W, float H) {   //
                 continue;
             }
             int r = ov_menu_scroll_row_at(kx, ky, W, H, tab, offset), hi = r == g_menu_row && ov_menu_item(tab, r) >= 0 ? r : -1;
+            if (hi == OVM_ROWS - 1 && kx < mid) hi = OVM_FOCUS_EXIT;
             if (atomic_exchange(&g_menu_hi, hi) != hi) dm_overlay_redraw();
         }
     } else if ((act == AMOTION_EVENT_ACTION_UP || act == AMOTION_EVENT_ACTION_POINTER_UP) && id == g_menu_ptr) {
@@ -1042,24 +1043,30 @@ static void menu_touch(const struct dm_front_input *in, float W, float H) {   //
             if (choice >= 0 && choice == g_menu_choice) menu_set_fg_choice(choice);
             else dm_overlay_redraw();
         }
-        else if (row == down && item == OVM_RESUME) {   // the bottom row: Exit game on its left half, Resume on its right — split at the same midline the draw centres its labels on
-            float rr[4]; ov_menu_scroll_rowrect(p, tab, offset, row, rr);
-            menu_do(x < rr[0] + rr[2] / 2 ? OVM_EXIT : OVM_RESUME);
-        }
+        else if (row == down && item == OVM_RESUME) menu_do(focus == OVM_FOCUS_EXIT ? OVM_EXIT : OVM_RESUME);
         else if (row == down && item >= 0 && item != OVM_TAB) menu_do(item);
         else if (row == down && (row == -2 || row == -3)) { dm_haptics_android_tap(); menu_close(); }
         else dm_overlay_redraw();
     } else if (act == AMOTION_EVENT_ACTION_CANCEL) { g_menu_ptr = -1; atomic_store(&g_menu_hi, -1); dm_overlay_redraw(); }
 }
 static void ed_key(uint64_t bit); static void sp_key(uint64_t bit);
-static void menu_key(uint64_t bit) {   // a controller key pressed while the menu is open: up and down go through the rows, left and right change the tab or the
-    atomic_store(&g_menu_exit_armed, 0);   // any key takes an armed Exit game back to plain (up/down/L/R never reach menu_do)
-    if (atomic_load(&g_edit)) { ed_key(bit); return; }   // opacity on their rows, L and R change the tab anywhere, A does the row, B and + close
+static void menu_key(uint64_t bit) {
+    if (atomic_load(&g_edit)) { ed_key(bit); return; }
     if (atomic_load(&g_sp_on)) { sp_key(bit); return; }
-    int hi = atomic_load(&g_menu_hi), tab = atomic_load(&g_menu_tab), item = hi >= 0 ? ov_menu_item(tab, hi) : -1;
+    int hi = atomic_load(&g_menu_hi), tab = atomic_load(&g_menu_tab);
+    int item = hi == OVM_FOCUS_EXIT ? OVM_EXIT : ov_menu_item(tab, hi);
+    if (bit == DM_BTN_A && item == OVM_EXIT) {
+        menu_do(OVM_EXIT);   // Preserve the first press's confirmation until the player changes focus or presses A again.
+        return;
+    }
+    if (atomic_exchange(&g_menu_exit_armed, 0)) dm_overlay_redraw();
     if (bit == DM_BTN_UP || bit == DM_BTN_DOWN) {
+        if (hi == OVM_FOCUS_EXIT) hi = OVM_ROWS - 1;
         for (int k = 0; k < OVM_ROWS; k++) { hi = hi < 0 ? (bit == DM_BTN_UP ? OVM_ROWS - 1 : 1) : (hi + (bit == DM_BTN_UP ? OVM_ROWS - 1 : 1)) % OVM_ROWS; if (ov_menu_item(tab, hi) >= 0) break; }
         atomic_store(&g_menu_hi, hi); atomic_store(&g_menu_scroll, (int)lroundf(ov_menu_scroll_reveal(tab, ov_menu_scroll_rows(atomic_load(&g_menu_scroll)), hi) * OVM_SCROLL_UNITS)); dm_overlay_redraw();
+    } else if ((bit == DM_BTN_LEFT || bit == DM_BTN_RIGHT) && (item == OVM_RESUME || item == OVM_EXIT)) {
+        atomic_store(&g_menu_hi, bit == DM_BTN_LEFT ? OVM_FOCUS_EXIT : OVM_ROWS - 1);
+        dm_overlay_redraw();
     } else if ((bit == DM_BTN_LEFT || bit == DM_BTN_RIGHT) && item == OVM_OPACITY) { menu_opacity(atomic_load(&g_set_opacity) + (bit == DM_BTN_LEFT ? -5 : 5)); settings_save(); }
     else if ((bit == DM_BTN_LEFT || bit == DM_BTN_RIGHT) && ov_menu_fg_choice(item)) menu_set_fg_choice(bit == DM_BTN_RIGHT);
     else if ((bit == DM_BTN_LEFT || bit == DM_BTN_RIGHT) && item == OVM_SHARP) { menu_sharp(atomic_load(&g_set_sharp) + (bit == DM_BTN_LEFT ? -25 : 25)); settings_save(); }
@@ -1068,7 +1075,7 @@ static void menu_key(uint64_t bit) {   // a controller key pressed while the men
     else if (bit == DM_BTN_L || bit == DM_BTN_ZL || bit == DM_BTN_R || bit == DM_BTN_ZR) {
         menu_tab(tab + (bit == DM_BTN_L || bit == DM_BTN_ZL ? -1 : 1));
         int next = atomic_load(&g_menu_tab);
-        if (hi > 0 && ov_menu_item(next, hi) < 0) atomic_store(&g_menu_hi, OVM_ROWS - 1);   // (the other tab has fewer rows)
+        if (hi == OVM_FOCUS_EXIT || (hi > 0 && ov_menu_item(next, hi) < 0)) atomic_store(&g_menu_hi, OVM_ROWS - 1);
         else atomic_store(&g_menu_scroll, (int)lroundf(ov_menu_scroll_reveal(next, 0, hi) * OVM_SCROLL_UNITS));
     }
     else if (bit == DM_BTN_A) menu_do(hi < 0 ? OVM_RESUME : item);
@@ -1095,7 +1102,12 @@ static void *export_run(void *a) {
 }
 static void save_export(void) {
     pthread_t t; atomic_store(&g_sv_st, OVX_BUSY); dm_overlay_redraw();
-    if (pthread_create(&t, NULL, export_run, NULL)) { atomic_store(&g_sv_st, OVX_FAILED); LOG("[RED] [saves] cannot start the export"); } else pthread_detach(t);
+    if (pthread_create(&t, NULL, export_run, NULL)) {
+        atomic_store(&g_sv_st, OVX_FAILED);
+        atomic_fetch_add(&g_fps_ver, 1);
+        dm_overlay_redraw();
+        LOG("[RED] [saves] cannot start the export");
+    } else pthread_detach(t);
 }
 static void sp_changed(void) { atomic_fetch_add(&g_sp_ver, 1); dm_overlay_redraw(); }
 static int sp_on_page(void) { int k = g_sp.n - g_sp.page * SP_PER; return k < 0 ? 0 : k > SP_PER ? SP_PER : k; }   // the caller holds g_sp_mu
