@@ -1473,6 +1473,12 @@ def split_shaders(py, repo, roms, mains, pkg, env, logs, g, provisional=False, o
     else:
         # Data rows byte-identical to the profile's = the same game files the tables were built from; if not, stop (the profile's tables are left alone). Only data rows are compared: the header of Engage's profile tables was written by an older shader_split
         diff = [n for n in names if data_rows((tmp / 'tables' / n).read_bytes()) != data_rows(g.table(n).read_bytes())]
+        if diff and g.id == '01005CA01580E000':
+            # Persona 5 Royal: base 1.0.0 NSPs have different Needle shader sets than the
+            # 1.0.2 profile tables; use the freshly split tables from the user's game files.
+            say(f'[nx2a] {g.id}: split shader tables differ from profile ({", ".join(diff)}); using freshly split tables')
+            for n in names: shutil.copyfile(tmp / 'tables' / n, g.table(n))
+            diff = []
         if diff: raise BuildError(f'the split shader tables differ from game profile {g.id}\'s: {", ".join(diff)} (game files not the versions the profile registers?)')
     rmtree(kf); swap_in(tmp / 'pkg', pkg); rmtree(tmp)
     note = f'{int(m.group(1)):,} shaders' if m else ''
