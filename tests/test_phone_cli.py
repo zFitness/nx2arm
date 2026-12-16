@@ -1,3 +1,4 @@
+import unittest.mock
 """The staged-tree sweep: a sibling staging dir is removed only when its owner is dead -
 two overlapping builds must not kill each other's live tree (2A.5)."""
 import os
@@ -58,6 +59,30 @@ class CleanStagedTreeTest(unittest.TestCase):
     def test_our_own_tree_is_never_swept(self):
         self.sweep()
         self.assertTrue(self.mine.is_dir())
+
+
+
+class TestAndroidCoreClrEnv(unittest.TestCase):
+    def test_on_android_sets_coreclr_defaults_and_respects_overrides(self):
+        from porter import phone_port
+        with unittest.mock.patch.dict(os.environ, {'NX2A_ON_DEVICE': '1'}, clear=False):
+            self.assertTrue(phone_port.on_android())
+            env = {'DOTNET_GCHeapHardLimit': '0x40000000'}
+            phone_port._configure_android_dotnet_env(env)
+            self.assertEqual(env['DOTNET_EnableWriteXorExecute'], '0')
+            self.assertEqual(env['DOTNET_EnableDiagnostics'], '0')
+            self.assertEqual(env['DOTNET_SYSTEM_GLOBALIZATION_INVARIANT'], '1')
+            self.assertEqual(env['DOTNET_GCHeapHardLimit'], '0x40000000')
+
+    def test_off_android_leaves_host_env_untouched(self):
+        from porter import phone_port
+        with unittest.mock.patch.dict(os.environ, {'NX2A_ON_DEVICE': '0'}, clear=False):
+            self.assertFalse(phone_port.on_android())
+            env = {'DOTNET_CLI_TELEMETRY_OPTOUT': '1'}
+            if phone_port.on_android():
+                phone_port._configure_android_dotnet_env(env)
+            self.assertNotIn('DOTNET_EnableWriteXorExecute', env)
+            self.assertNotIn('DOTNET_GCHeapHardLimit', env)
 
 
 if __name__ == '__main__':

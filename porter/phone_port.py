@@ -85,6 +85,19 @@ def _packages_cached():
     return all((root / p).is_dir() for p in
                ('humanizer', 'msgpack.cli', 'gommon', 'microsoft.io.recyclablememorystream'))
 
+def _configure_android_dotnet_env(env):
+    """Android / HyperOS sandbox: CoreCLR fails to initialize (0x8007054F)
+    or gets SIGKILLed (137) under strict W^X / SELinux / virtual-heap limits
+    unless dual-mapping, diagnostics, ICU, and GC reservation are bounded."""
+    for k, v in (
+        ('DOTNET_EnableWriteXorExecute', '0'),
+        ('DOTNET_EnableDiagnostics', '0'),
+        ('DOTNET_SYSTEM_GLOBALIZATION_INVARIANT', '1'),
+        ('DOTNET_GCHeapHardLimit', '0x20000000'),
+    ):
+        env.setdefault(k, v)
+
+
 def on_android():
     """The porter running on an Android phone (the phone app's own port): the device is this machine, so the game's own code runs here, with no adb and no second device.
     NX2A_ON_DEVICE forces the answer (1 yes, 0 no), to try the other path on a computer"""
@@ -516,7 +529,10 @@ class PhonePort(pipeline.Port):
         os.environ['PATH'] = os.pathsep.join([str(self.tools['dotnet'].parent), os.environ.get('PATH', '')])
         os.environ['DOTNET_ROOT'] = str(toolchain.dotnet_root(self.tools['dotnet']))   # where nx_extract.exe's apphost looks for the runtime (else the system's, which may lack .NET 10)
         # PYTHONUTF8: the engine's tools write their tables with open() and no encoding, which is the ANSI code page on Windows (shader_split.py's "→" failed)
-        self.env = dict(os.environ, J=str(o.jobs), PYTHONIOENCODING='utf-8', PYTHONUTF8='1', DOTNET_CLI_TELEMETRY_OPTOUT='1')
+        self.env = dict(os.environ, J=str(o.jobs),
+            PYTHONIOENCODING='utf-8', PYTHONUTF8='1', DOTNET_CLI_TELEMETRY_OPTOUT='1')
+        if on_android():
+            _configure_android_dotnet_env(self.env)
         # The build tools' own libraries (the toolchain's libshaderc for glslc): the tools are run with the environment the
         # guest has, whose library path holds the rootfs's libraries only, and the tools' own RPATH may point elsewhere
         for lib in toolchain.toolchain_lib_dirs():
