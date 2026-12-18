@@ -90,10 +90,22 @@ static enum AVPixelFormat get_fmt(struct AVCodecContext *c, const enum AVPixelFo
     return f[0];
 }
 
+static const AVCodec *find_h264_decoder(void) {
+    const AVCodec *c = avcodec_find_decoder(AV_CODEC_ID_H264);
+    if (c) return c;
+    c = avcodec_find_decoder_by_name("h264");
+    if (c) return c;
+    void *opaque = NULL;
+    while ((c = av_codec_iterate(&opaque)) != NULL) {
+        if (av_codec_is_decoder(c) && c->id == AV_CODEC_ID_H264) return c;
+    }
+    return NULL;
+}
+
 static int open_decoder(struct mavc *a) {
     if (a->ctx) return 1;
-    const AVCodec *c = avcodec_find_decoder(AV_CODEC_ID_H264);
-    if (!c) { fprintf(stderr, "[RED] [movie-ffmpeg] libavcodec has no H.264 decoder\n"); return 0; }
+    const AVCodec *c = find_h264_decoder();
+    if (!c) { SAY_ONCE("[RED] libavcodec has no H.264 decoder\n"); return 0; }
     a->ctx = avcodec_alloc_context3(c);
     a->frm = av_frame_alloc(); a->pkt = av_packet_alloc();
     if (!a->ctx || !a->frm || !a->pkt) { fprintf(stderr, "[RED] [movie-ffmpeg] out of memory\n"); return 0; }
