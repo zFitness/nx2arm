@@ -1,3 +1,8 @@
+try:
+    import zbic
+except ImportError:
+    zbic = None
+
 #!/usr/bin/env python3
 # All of Mario's shaders → the "package directory" dmsh_build.py understands + the shader map + the translation query answer table (thread group / shared memory of compute shaders).
 # Sources (a full scan, not relying on file names): every file under RomFS (a zstd file is decompressed first, whatever its name: Mario's .zs, Paper Mario: The Thousand-Year Door's .zst; Yaz0 is decompressed, SARC is expanded member by member) and ExeFS main (NSO, lz4-decompressed), looking for
@@ -2522,7 +2527,7 @@ def nso_image(path):
     img = bytearray(segs[2][1] + segs[2][2])
     for i, (fo, mo, sz) in enumerate(segs):
         raw = d[fo:fo + csz[i]]
-        img[mo:mo + sz] = lz4.block.decompress(raw, uncompressed_size=sz) if flags >> i & 1 else raw
+        img[mo:mo + sz] = (zbic.decompress(bytes(raw)) if (flags & 0x80 or raw[:4] == b'ZBIC') else lz4.block.decompress(raw, uncompressed_size=sz)) if flags >> i & 1 else raw
     return bytes(img)
 
 def romfs_sources(root, prefix=''):

@@ -1,5 +1,6 @@
 # python -m pip install -r requirements.txt   (Python 3.11 or later)
 lz4
+zbic
 capstone
 pillow
 fonttools

@@ -1,3 +1,8 @@
+try:
+    import zbic
+except ImportError:
+    zbic = None
+
 #!/usr/bin/env python3
 # Provisional game profiles: the profile keys a game's own files decide, for a game without a hand-made profile in dm/games (scripts/build_ipa_from_nsp.py writes them).
 # facts_of(ExeFS, RomFS) reads the code modules (dynamic symbols, sizes, SDK strings) and the RomFS file headers (a romfs_manifest.tsv from nx_extract --manifest, or a RomFS folder);
@@ -38,7 +43,7 @@ def nso(path):
     img = bytearray(segs[2][1] + segs[2][2])
     for i, (fo, mo, sz) in enumerate(segs):
         raw = d[fo:fo + csz[i]]
-        img[mo:mo + sz] = lz4.block.decompress(raw, uncompressed_size=sz) if flags >> i & 1 else raw
+        img[mo:mo + sz] = (zbic.decompress(bytes(raw)) if (flags & 0x80 or raw[:4] == b'ZBIC') else lz4.block.decompress(raw, uncompressed_size=sz)) if flags >> i & 1 else raw
     return bytes(img), d[0x40:0x50].hex(), [sz for _, _, sz in segs], struct.unpack_from('<I', d, 0x3c)[0]
 
 

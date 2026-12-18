@@ -14,6 +14,10 @@
 import struct, re, sys, os, glob, types, importlib.util
 from itertools import combinations
 import lz4.block
+try:
+    import zbic
+except ImportError:
+    zbic = None
 from capstone import *
 from capstone.arm64 import ARM64_OP_IMM, ARM64_OP_MEM, ARM64_OP_REG
 import nso_asm
@@ -46,7 +50,7 @@ if BIG_TEXT: FRONT = int(os.environ.get('DM_PATCH_FRONT', '0'), 0) or (0x8000000
 IMG = bytearray(segs[2][1] + segs[2][2] + (0 if FAR else bss))
 for i, (fo, mo, sz) in enumerate(segs):
     raw = d[fo:fo + csz[i]]
-    if flags >> i & 1: raw = lz4.block.decompress(raw, uncompressed_size=sz)
+    if flags >> i & 1: raw = zbic.decompress(bytes(raw)) if (flags & 0x80 or raw[:4] == b'ZBIC') else lz4.block.decompress(raw, uncompressed_size=sz)
     IMG[mo:mo + sz] = raw
 TEXT_END = segs[0][2]
 RO_OFF, DATA_OFF = segs[1][1], segs[2][1]
