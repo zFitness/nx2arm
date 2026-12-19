@@ -17,7 +17,63 @@ import lz4.block
 from capstone import *
 from capstone.arm64 import ARM64_OP_IMM, ARM64_OP_MEM, ARM64_OP_REG
 import nso_asm
-from nso_asm import *   # the instruction encoders (B, ADRP, LDRX, ...), shared with the per-build patch files
+from nso_asm import *
+
+_ISLAND_CACHE = {}
+_ISLAND_SCAN = 0
+
+def _alloc_island(frm, to):
+    global _ISLAND_SCAN
+    lo = max(4, max(frm, to) - (1 << 27) + 0x1000)
+    hi = min(TEXT_END - 4, min(frm, to) + (1 << 27) - 0x1000)
+    assert lo <= hi, f'no ±128MB overlap between {frm:#x} and {to:#x}'
+    # Buscar primero en huecos ya descubiertos dentro del rango
+    for isl in sorted(_ISLAND_CACHE):
+        if lo <= isl <= hi and _ISLAND_CACHE[isl] is None:
+            _ISLAND_CACHE[isl] = to
+            return isl
+    # Escanear palabras alineadas a 4 bytes de padding muerto en [lo, hi]
+    blocked = set()
+    for s_name in ('done', 'rmid_all', 'far_into', 'win_mid'):
+        val = globals().get(s_name)
+        if isinstance(val, dict):
+            blocked.update(val.keys())
+            for v in val.values():
+                if isinstance(v, (list, set, tuple)):
+                    blocked.update(v)
+        elif isinstance(val, (set, list, tuple)):
+            blocked.update(val)
+    tj = globals().get('tabjumps')
+    if isinstance(tj, dict):
+        blocked.update(tj.keys())
+        for v in tj.values():
+            blocked.update(v)
+    start = max(lo, (_ISLAND_SCAN + 3) & ~3)
+    if start > hi:
+        start = lo
+    for off in range(start, hi + 1, 4):
+        if off in _ISLAND_CACHE or off in blocked:
+            continue
+        w = struct.unpack_from('<I', IMG, off)[0]
+        if w == 0x00000000:
+            _ISLAND_CACHE[off] = to
+            _ISLAND_SCAN = off + 4
+            return off
+        if w == 0xd503201f:  # NOP tras RET / B / BR / padding
+            prev = struct.unpack_from('<I', IMG, off - 4)[0]
+            if prev in (0xd65f03c0, 0x00000000) or (prev & 0xfc000000) == 0x14000000 or (prev & 0xfffffc1f) == 0xd61f0000:
+                _ISLAND_CACHE[off] = to
+                _ISLAND_SCAN = off + 4
+                return off
+    raise AssertionError(f'no branch island slot found in [{lo:#x}, {hi:#x}] for {frm:#x} -> {to:#x}')
+
+def far_B(frm, to):
+    off = to - frm
+    if -(1 << 27) <= off < (1 << 27):
+        return B(frm, to)
+    isl = _alloc_island(frm, to)
+    struct.pack_into('<I', IMG, isl, B(isl, to))
+    return B(frm, isl)   # the instruction encoders (B, ADRP, LDRX, ...), shared with the per-build patch files
 
 src, outdir, NAME = sys.argv[1], sys.argv[2], sys.argv[3]
 d = open(src, 'rb').read()
@@ -42,7 +98,7 @@ FAR, FRONT = NEAR_PATCH_OFF > 0x7000000, 0x2000000
 # order, so the last site's stub ends up about as far from it as the text is long. The first pass tries the gap that keeps every site in reach; when the patch area does not fit there
 # (Monster Hunter Rise: 3.6 MB), the rewriter runs again with exactly the size it needs (DM_PATCH_FRONT, set only by that rerun) and B() checks every branch
 BIG_TEXT = FAR and segs[0][2] + FRONT > 0x8000000 - 0x10000
-if BIG_TEXT: FRONT = int(os.environ.get('DM_PATCH_FRONT', '0'), 0) or (0x8000000 - 0x10000 - segs[0][2]) & ~0xFFFF
+if BIG_TEXT: FRONT = int(os.environ.get('DM_PATCH_FRONT', '0'), 0) or max(0x800000, (0x8000000 - 0x10000 - segs[0][2]) & ~0xFFFF)
 IMG = bytearray(segs[2][1] + segs[2][2] + (0 if FAR else bss))
 for i, (fo, mo, sz) in enumerate(segs):
     raw = d[fo:fo + csz[i]]
@@ -186,7 +242,7 @@ def site_plain(ins):
     emit(STP(S, T, 31, save)); emit_tp(T); emit_slot_addr(T, S, 'K18'); emit(LDRX(S, T))
     emit(subst(ins, S))
     emit(STRX(S, T))                 # Always write back: capstone can miss reporting a write (the adds w18 instance)
-    emit(LDP(S, T, 31, save - dlt)); emit(B(here(), ins.address + 4))
+    emit(LDP(S, T, 31, save - dlt)); emit((globals().get('far_B') or B)(here(), ins.address + 4))
     return start
 
 def site_sp(ins):
@@ -197,7 +253,7 @@ def site_sp(ins):
     emit(STP(S, T, 31, -16)); emit_tp(T); emit_slot_addr(T, S, 'K18'); emit(LDRX(S, T))
     emit(ADDI(T, 31, 0))             # mov T, sp (in add immediate, 31 is sp)
     emit(subst(ins, S))
-    emit(LDP(S, T, T, -16)); emit(B(here(), ins.address + 4))
+    emit(LDP(S, T, T, -16)); emit((globals().get('far_B') or B)(here(), ins.address + 4))
     return start
 
 def site_sp_align(ins, n):
@@ -207,7 +263,7 @@ def site_sp_align(ins, n):
     there it changes nothing; of the 22 games' modules on hand only Paper Mario's main has the form"""
     start = here()
     emit(ADDI(n, n, 15)); emit(0x927CEC00 | n << 5 | n)   # add xN, xN, #15; and xN, xN, #~15
-    emit(struct.unpack('<I', ins.bytes)[0]); emit(B(here(), ins.address + 4))
+    emit(struct.unpack('<I', ins.bytes)[0]); emit((globals().get('far_B') or B)(here(), ins.address + 4))
     return start
 
 def site_cond(ins):
@@ -222,7 +278,7 @@ def site_cond(ins):
     nw = ((w & 0xFF000000) | ((off & 0x7FFFF) << 5) | S) if m in ('cbz', 'cbnz') else ((w & 0xFFF80000) | ((off & 0x3FFF) << 5) | S)
     pc = here(); emit(nw)
     dd = dis(nw, pc); assert dd.mnemonic == m and dd.operands[-1].imm == taken
-    emit(LDP(S, T, 31, -16)); emit(B(here(), ins.address + 4))
+    emit(LDP(S, T, 31, -16)); emit((globals().get('far_B') or B)(here(), ins.address + 4))
     assert here() == taken
     emit(LDP(S, T, 31, -16)); emit(B(here(), tgt))
     return start
@@ -235,7 +291,7 @@ def site_pcrel(ins):
     pc = here(); emit(ADRP(S, pc, tgt))
     if ins.mnemonic == 'adr': emit(ADDI(S, S, tgt & 0xFFF))
     emit(STRX(S, T))
-    emit(LDP(S, T, 31, -16)); emit(B(here(), ins.address + 4))
+    emit(LDP(S, T, 31, -16)); emit((globals().get('far_B') or B)(here(), ins.address + 4))
     return start
 
 def site_br(ins, base, count):
@@ -257,7 +313,7 @@ def site_br(ins, base, count):
     for i in range(count): emit(B(here(), tails + 8 * i))
     for i in range(count):
         emit(0xF85F0000 | (31 << 5) | 16)      # ldur x16,[sp,#-16]
-        emit(B(here(), base + 4 * i))
+        emit((globals().get('far_B') or B)(here(), base + 4 * i))
     return start
 
 def site_br_tab(ins, targets):
@@ -272,7 +328,7 @@ def site_br_tab(ins, targets):
         emit(ADRP(17, here(), t)); emit(ADDI(17, 17, t & 0xFFF)); emit(CMPR(16, 17)); emit(BEQ(here(), pads + 12 * k))
     emit(BRK(0x18))
     for t in uniq:
-        emit(LDUR(16, 31, -16)); emit(LDUR(17, 31, -24)); emit(B(here(), t))
+        emit(LDUR(16, 31, -16)); emit(LDUR(17, 31, -24)); emit((globals().get('far_B') or B)(here(), t))
     return start
 
 def site_blr(ins):
@@ -296,7 +352,7 @@ def site_sysreg_read(ins, kind):
     tmp = 16 if N != 16 else 17
     start = here()
     emit(STUR(tmp, 31, -16)); emit_tp(N); emit_slot_addr(N, tmp, kind); emit(LDRX(N, N)); emit(LDUR(tmp, 31, -16))   # tmp is saved by borrowing the red zone
-    emit(B(here(), ins.address + 4))
+    emit((globals().get('far_B') or B)(here(), ins.address + 4))
     return start
 
 def site_tpidr_write(ins):
@@ -307,7 +363,7 @@ def site_tpidr_write(ins):
     tmp = next(x for x in (16, 17) if x not in (N, T))
     emit(STUR(tmp, 31, -24)); emit_tp(T); emit_slot_addr(T, tmp, 'KTLS'); emit(STRX(N, T)); emit(LDUR(tmp, 31, -24))
     emit(0xF85F0000 | (31 << 5) | T)           # ldur xT,[sp,#-16]
-    emit(B(here(), ins.address + 4))
+    emit((globals().get('far_B') or B)(here(), ins.address + 4))
     return start
 
 def emit_gate_call():
@@ -324,7 +380,7 @@ def site_gate(ins, kind, arg):
     emit(BLR(30))
     ret = here()
     emit(LDP_POST(29, 30, 31, 16))
-    emit(B(here(), ins.address + 4))
+    emit((globals().get('far_B') or B)(here(), ins.address + 4))
     gates.append((ret, kind, arg, ins.address))
     return start
 
@@ -341,7 +397,7 @@ def site_obs(off, oid, word):
     ret = here()
     emit(LDP_POST(29, 30, 31, 16))
     emit(word)
-    emit(B(here(), off + 4))
+    emit((globals().get('far_B') or B)(here(), off + 4))
     gates.append((ret, 'obs', oid, off))
     return start
 
@@ -404,7 +460,7 @@ def site_window(seg):
         words.append(w)
     for w in words: emit(w)
     for t in [hi] + ex_targets:   # fall-through first
-        emit(STRX(S, T)); emit(LDP(S, T, 31, -16)); emit(B(here(), t)); emit(NOP)
+        emit(STRX(S, T)); emit(LDP(S, T, 31, -16)); emit((globals().get('far_B') or B)(here(), t)); emit(NOP)
     return start, lo, hi
 
 def retry_block(insl, k, wseg):
@@ -453,9 +509,9 @@ def site_retry_window(parts):
             else:
                 assert m not in ('adr', 'adrp', 'b', 'bl', 'br', 'blr', 'ret') and not (m == 'ldr' and '[' not in x.op_str), hex(x.address)
             emit(w)
-        emit(STRX(S, T)); emit(LDP(S, T, 31, -16)); emit(B(here(), ft)); emit(NOP)
+        emit(STRX(S, T)); emit(LDP(S, T, 31, -16)); emit((globals().get('far_B') or B)(here(), ft)); emit(NOP)
     for t in ex_targets:
-        emit(STRX(S, T)); emit(LDP(S, T, 31, -16)); emit(B(here(), t)); emit(NOP)
+        emit(STRX(S, T)); emit(LDP(S, T, 31, -16)); emit((globals().get('far_B') or B)(here(), t)); emit(NOP)
     return start
 
 # ---- Function boundaries (eh_frame_hdr) ----
@@ -991,7 +1047,7 @@ if far_into:   # functions analysed in pieces (pieces above): their far b / bl, 
     for at, to in far_into: assert to not in win_mid and to not in rmid_all, f'far branch into a window or retry block {at:x}'
     for at, tgt in tabjumps.items(): assert not any(t in win_mid or t in rmid_all for t in tgt), f'jump table target into a window or retry block {at:x}'
 
-def put_branch(at, to): struct.pack_into('<I', IMG, at, B(at, to))
+def put_branch(at, to): struct.pack_into('<I', IMG, at, (globals().get('far_B') or B)(at, to))
 for wseg in windows:
     st, lo, hi = site_window(wseg); stat('window'); put_branch(lo, st)
 for parts in retries:
@@ -1269,7 +1325,7 @@ def spin_emit(g):
     emit(STP_PRE(29, 30, 31, -16)); emit_gate_call(); emit(BLR(30)); ret = here(); emit(LDP_POST(29, 30, 31, 16))
     gates.append((ret, 'spin', 0, T)); emit(B(here(), cpy[T]))
     def out(t):   # an exit taken by a conditional branch: through a b next to the copy
-        if t not in tramp: tramp[t] = here(); emit(B(here(), t))
+        if t not in tramp: tramp[t] = here(); emit((globals().get('far_B') or B)(here(), t))
         return tramp[t]
     for idx, x, info in fixes:
         pc = PATCH_OFF + idx
@@ -1283,7 +1339,7 @@ def spin_emit(g):
     for b in sorted(valid):   # the original back-edges enter the copy
         x = nodes[b]['ins'][0]
         if x.mnemonic == 'b': put_branch(b, cpy[T])
-        else: st = here(); emit(spin_rebranch(x, here(), cpy[T])); emit(B(here(), b + 4)); put_branch(b, st)
+        else: st = here(); emit(spin_rebranch(x, here(), cpy[T])); emit((globals().get('far_B') or B)(here(), b + 4)); put_branch(b, st)
     stat('spin')
 spin_regions = [g for g in (spin_region(T, spin_cand[T]) for T in sorted(spin_cand)) if g]   # all found on the unchanged image first: emitting patches back-edges
 spin_sites = [(g['T'], sorted(g['valid']), sum(len(g['nodes'][a]['ins']) for a in g['R'])) for g in spin_regions]
