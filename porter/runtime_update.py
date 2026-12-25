@@ -243,10 +243,56 @@ def stage_profile(profile: Path, staged: Path, title_id: str, pack: Path, emit, 
     return names
 
 
+def sync_captured_shaders(pack: Path, title_id: str, manifest: dict, emit=print) -> int:
+    """Sync runtime-captured shader .bin files into the build workspace and refresh shaders.dmsv if newer."""
+    import re
+    import subprocess
+    pack = Path(pack)
+    build = Path(os.environ.get('NX2A_WORK') or tempfile.gettempdir()) / f'{title_id}_build'
+    aw = build / 'android'
+    cap = aw / 'captured_shaders'
+    sources = [pack / 'captured_shaders']
+    pkg = manifest.get('package')
+    if isinstance(pkg, str) and pkg:
+        from porter import datapack
+        sources.append(datapack.files_folder(pkg) / 'captured_shaders')
+    copied = 0
+    for src_dir in sources:
+        if not src_dir.is_dir():
+            continue
+        cap.mkdir(parents=True, exist_ok=True)
+        for f in sorted(src_dir.iterdir()):
+            if f.is_file() and re.fullmatch(r'[0-9a-f]{16}\.bin', f.name):
+                dst = cap / f.name
+                if not dst.exists() or dst.stat().st_size != f.stat().st_size:
+                    shutil.copy2(f, dst)
+                    copied += 1
+    pkg_shaders = aw / 'shaders'
+    dmsv = pack / 'shaders.dmsv'
+    shader_vk = DM / 'android' / 'tools' / 'shader_vk.py'
+    if copied and pkg_shaders.is_dir() and dmsv.is_file() and shader_vk.is_file():
+        tmp = dmsv.with_name('shaders.dmsv.part')
+        report = dmsv.with_name('shaders.dmsv.report.json')
+        xlate = DM / 'android' / 'tools' / 'xlate'
+        cmd = [sys.executable, str(shader_vk), str(pkg_shaders), str(tmp),
+               '--capture', str(cap), '--report', str(report)]
+        if xlate.exists():
+            cmd += ['--xlate', str(xlate)]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
+            os.replace(tmp, dmsv)
+            emit(f'Updated shaders.dmsv with {copied} newly captured runtime shader(s).')
+        elif tmp.exists():
+            tmp.unlink()
+    return copied
+
+
 def rebuild(pack, *, jobs=None, emit=print, config_dir=None, prestaged=False):
     pack = Path(pack).resolve()
     manifest_path = pack / 'nx2a-data.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    if manifest.get('title_id'):
+        sync_captured_shaders(pack, manifest['title_id'], manifest, emit=emit)
     title_id = manifest.get('title_id', '')
     if not isinstance(title_id, str) or not re.fullmatch(r'[0-9A-Fa-f]{16}', title_id):
         raise ValueError('Invalid game identity. Port the game again from its original files.')

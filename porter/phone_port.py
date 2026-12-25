@@ -960,6 +960,25 @@ class PhonePort(pipeline.Port):
             raise BuildError(f'the device has only {avail:.0f} MB of memory free: the shader translation has no room to run; close the other apps and start it again')
         return n, avail
 
+    def collect_captured_shaders(self, cap: Path) -> int:
+        """Copy runtime-captured shader .bin files from the installed game folder into cap."""
+        cap.mkdir(parents=True, exist_ok=True)
+        sources = []
+        if getattr(self.o, 'app', False):
+            sources.append(self.data_dir() / 'captured_shaders')
+        sources.append(datapack.files_folder(self.package) / 'captured_shaders')
+        copied = 0
+        for src_dir in sources:
+            if not src_dir.is_dir():
+                continue
+            for f in sorted(src_dir.iterdir()):
+                if f.is_file() and re.fullmatch(r'[0-9a-f]{16}\.bin', f.name):
+                    dst = cap / f.name
+                    if not dst.exists() or dst.stat().st_size != f.stat().st_size:
+                        shutil.copy2(f, dst)
+                        copied += 1
+        return copied
+
     def shaders(self):
         if getattr(self, 'gl', False):   # an OpenGL ES game: the driver compiles its shaders on the device
             self.dmsv = None
@@ -976,6 +995,7 @@ class PhonePort(pipeline.Port):
                                aoc=self.aoc)   # DLC with shaders of its own (Xenoblade Chronicles 3's archives)
         finally: self.device_oodle_end()
         self.dmsv = self.aw / 'shaders.dmsv'; kf = self.aw / 'shaders.dmsv.key'; cap = self.aw / 'captured_shaders'
+        self.collect_captured_shaders(cap)
         PROG.stage('Vulkan shaders', step='building the translator')
         xlate, xkey = self.translator()
         PROG.set(step='checking the inputs')
