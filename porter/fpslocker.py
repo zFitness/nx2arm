@@ -1,3 +1,8 @@
+try:
+    import zbic
+except ImportError:
+    zbic = None
+
 # 60 fps from the community's FPSLocker configs (`porter port --fps60`): masagrator's FPSLocker-Warehouse keeps, per game build, the memory writes that lift a game's
 # own frame limit on a Switch (FORMAT.md there). The port fetches the one config of the build it packs, and converts it for the host:
 #   ALL_FPS write / evaluate_write / compare / evaluate_compare at MAIN addresses → fpslock.tsv in the data pack, which hle_fpslock.c reads at launch (DM_FPS_LOCKS) and
@@ -41,7 +46,7 @@ def nso_image(path):
     img = bytearray(segs[2][1] + segs[2][2])
     for i, (fo, mo, sz) in enumerate(segs):
         raw = d[fo:fo + csz[i]]
-        img[mo:mo + sz] = lz4.block.decompress(raw, uncompressed_size=sz) if flags >> i & 1 else raw
+        img[mo:mo + sz] = (zbic.decompress(bytes(raw)) if (flags & 0x80 or raw[:4] == b'ZBIC') else lz4.block.decompress(raw, uncompressed_size=sz)) if flags >> i & 1 else raw
     return bytes(img), d[0x40:0x50].hex()
 
 
