@@ -85,8 +85,7 @@ typedef struct {
     // Decoding: dmu lets only one guest thread take and decode packets at a time (packets enter libvpx in order); wmu / wcv hand one job to the host thread and wait for it
     pthread_mutex_t dmu, wmu; pthread_cond_t wcv; pthread_t wk;
     int job; const uint8_t *jp; int jn, jslot, jgot; int64_t jpts, jpts_out; int jflush;
-    mavc *avc; int avc_drain; int64_t drain_pts; // H.264 (hle_movie_avc.c); avc_drain: the end-of-stream packet's output had a picture; the pictures still queued leave one per free slot, then an empty output with the
-                                                 // end-of-stream flag and the packet's time (drain_pts)
+    mavc *avc; int avc_drain; int64_t drain_pts; // H.264 (hle_movie_avc.c); drain_pts: the end-of-stream packet's time, kept for the empty outputs after it; avc_drain: the pictures still queued leave one per free slot; 2: only the empty end-of-stream output is left (md_eos_empty)
     vpx_codec_ctx_t vpx; int vpx_on, red_dec, red_img;
     // Vorbis: the identification and setup headers from Configure's MediaData ("csd-0", "csd-1", as with Android's MediaCodec), the decoder (opened at the first packet), channels / rate, Ogg page sequence
     uint8_t *vhdr[2]; int vhdr_n[2]; stb_vorbis *vb; int ch, rate; uint32_t ogg_seq; int64_t ogg_gran; int red_vb;
@@ -422,6 +421,10 @@ static int md_aac(mdec_t *d, const uint8_t *p, int n, int slot) {
 __attribute__((weak)) size_t dm_aac_tail(AudioConverterRef c, void *dst, size_t cap) { (void)c; (void)dst; (void)cap; return 0; }
 // The same for H.264: MediaCodec keeps the last pictures in its pipeline until an end-of-stream input (movie_avc.c); VideoToolbox's decoder (hle_movie_avc.c) has none held
 __attribute__((weak)) int mavc_held(const mavc *a) { (void)a; return 0; }
+// DM_MOVIE_EOS_EMPTY=1 (profile, start-up; default 0): an H.264 stream's end-of-stream flag comes back on an empty output of its own after the last picture, not on the last picture.
+// Unreal 4's Electra player (FNAF: Security Breach, main+0x19cc14) releases any output with the flag unread and counts its film as decoded only when every packet it sent came back as a
+// picture (matched by time): with the flag on the last picture (time 97.125 s of the intro film) that packet stayed pending, the film never ended and the game stayed on its black last frame
+static int md_eos_empty(void) { static int on = -1; if (on < 0) { const char *e = getenv("DM_MOVIE_EOS_EMPTY"); on = e && atoi(e) != 0; } return on; }
 static int md_held(mdec_t *d) { return d->type == MD_TYPE_AAC ? d->aac_npts : d->type == MD_TYPE_AVC && d->avc ? mavc_held(d->avc) : 0; }
 static uint64_t md_idle_ns(mdec_t *d) { return d->type == MD_TYPE_AVC ? 500000000ull : 200000000ull; }   // a picture longer: a missing one shows, cut short it would restart the codec mid-stream
 static int md_aac_tail(mdec_t *d, int slot) {
@@ -511,14 +514,17 @@ static void md_pump(mdec_t *d) {
     pthread_mutex_lock(&d->dmu);
     for (;;) {
         pthread_mutex_lock(&d->mu);
-        if (d->avc_drain) {   // H.264 end of stream: the pictures still queued leave one per free slot, then an output without a picture carries the end-of-stream flag
+        if (d->avc_drain) {   // H.264 end of stream: the pictures still queued leave one per free slot; the last carries the end-of-stream flag (DM_MOVIE_EOS_EMPTY: an empty output after it does)
             int s = -1; for (int k = 0; k < d->nout; k++) if (!d->out[k].used) { s = k; break; }
             if (s < 0) { pthread_mutex_unlock(&d->mu); break; }
-            d->out[s].used = 1; pthread_mutex_unlock(&d->mu);
-            d->jslot = s; d->jflush = 1; md_job(d, MDJ_TAKE); int got = d->jgot;
+            d->out[s].used = 1;
+            if (d->avc_drain == 2) { d->out[s].pic = 0; d->out[s].pts = d->drain_pts; d->out[s].flags = 4; d->outq[d->noutq++] = s; d->avc_drain = 0; pthread_mutex_unlock(&d->mu); md_event(d, 1); continue; }
+            pthread_mutex_unlock(&d->mu);
+            d->jslot = s; d->jflush = 1; md_job(d, MDJ_TAKE); int got = d->jgot, left = d->avc ? mavc_queued(d->avc) : 0;
             pthread_mutex_lock(&d->mu);
-            d->out[s].pic = got; d->out[s].pts = got ? d->jpts_out : d->drain_pts; d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;
-            if (!got) d->avc_drain = 0;
+            int sep = !left && got && md_eos_empty();
+            d->out[s].pic = got; d->out[s].pts = got ? d->jpts_out : d->drain_pts; d->out[s].flags = left || sep ? 0 : 4; d->outq[d->noutq++] = s;   // an empty output keeps the packet's time (drain_pts)
+            if (!left) d->avc_drain = sep ? 2 : 0;
             pthread_mutex_unlock(&d->mu);
             md_event(d, 1);
             continue;
@@ -542,9 +548,10 @@ static void md_pump(mdec_t *d) {
         pthread_mutex_lock(&d->mu);
         d->infree[d->ninfree++] = pk.in;
         int ready = got || eos;   // an end-of-stream packet without a picture still yields an output to carry the flag back
-        if (ready) { d->out[slot].pic = got; d->out[slot].pts = got && (avc || d->type == MD_TYPE_AAC) ? d->jpts_out : pk.pts; d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
+        int sep = avc && eos && !more && got && md_eos_empty();   // the end-of-stream packet's own picture is the last: it leaves without the flag, an empty output follows with it
+        if (ready) { d->out[slot].pic = got; d->out[slot].pts = got && (avc || d->type == MD_TYPE_AAC) ? d->jpts_out : pk.pts; d->out[slot].flags = more || sep ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
         else d->out[slot].used = 0;
-        if (more) { d->avc_drain = 1; d->drain_pts = pk.pts; }
+        if (more) { d->avc_drain = 1; d->drain_pts = pk.pts; } else if (sep) { d->avc_drain = 2; d->drain_pts = pk.pts; }
         int ineos = d->in_eos;
         pthread_mutex_unlock(&d->mu);
         if (!ineos) md_event(d, 0);   // no input is announced after an end-of-stream packet (h_movie_AcqIn)
@@ -658,8 +665,10 @@ static void md_reset(mdec_t *d, int close) {
     if (close) md_job(d, MDJ_CLOSE);
     if (d->avc) mavc_drop(d->avc);   // H.264 pictures waiting for their turn belong to the old position
     if (d->aac) { AudioConverterDispose(d->aac); d->aac = NULL; }   // so does the PCM of AAC packets still in the decoder (reopened at the next packet)
-    d->aac_pkt = NULL; d->aac_pkt_n = 0; d->aac_npts = 0;
-    if (d->vb) { stb_vorbis_close(d->vb); d->vb = NULL; }   // a seek: start the overlap afresh by reopening from the headers
+    // Opt-in DM_MOVIE_RESET_STATE=1 (profile, start-up; default 0): clear stale AAC packet state on reset.
+    static int reset_state = -1; if (reset_state < 0) { const char *e = getenv("DM_MOVIE_RESET_STATE"); reset_state = e && atoi(e) != 0; }
+    if (reset_state) { d->aac_pkt = NULL; d->aac_pkt_n = 0; }
+    d->aac_npts = 0;
     pthread_mutex_lock(&d->mu);
     // Every input goes back to the free list, as with MediaCodec, but one the client holds may still be sent: Big Brain Academy: Brain vs. Brain's event thread acquires inputs while its
     // control thread flushes to loop an activity preview, and sends them after the flush (SendInputBufferForDecode claims them back). Those are withheld for a while (h_movie_AcqIn)
@@ -687,6 +696,7 @@ HLE_FORCE("_ZN5movie7Decoder5ResetEv", "movie decoder reset", int, h_movie_Reset
 HLE_FORCE("_ZN5movie7Decoder5FlushEv", "movie decoder flush: all inputs and outputs returned", int, h_movie_Flush, void **self) {
     mdec_t *d = md_of(self); if (!d) return 0x1000;
     MD_TRACE(d, 5, "Flush"); md_defer_drop(d); md_reset(d, 0);
+    if (d->vb) { pthread_mutex_lock(&d->dmu); stb_vorbis_flush_pushdata(d->vb); pthread_mutex_unlock(&d->dmu); }   // a seek: start the overlap afresh
     return 0;
 }
 HLE_FORCE("_ZN5movie7Decoder23AcquireInputBufferIndexEPiS1_", "movie decoder: acquire a free input index", int, h_movie_AcqIn, void **self, int *idx, int *left) {
@@ -850,10 +860,11 @@ int nvn_host_signal_sync(void *nvnsync);
 static int md_out_tex(mdec_t *d, int i, void *buf) {
     // SDK 4's Buffer has no sync object (Dark Souls Remastered's subsdk0 exports no GetNvnSync): the game reads the texture once GetOutputBuffer returns, which the CPU write already satisfies
     static int sync_looked; if (!sync_looked) { G.nvn_sync = guest_sym("_ZNK5movie6Buffer10GetNvnSyncEv"); sync_looked = 1; }
-    // In native-texture mode, G.data(buf) is an opaque texture object, and MK11 reports byte capacity 0
-    // so a cap < 8 check rejects valid native-texture output; the texture is checked by nvn_host_write_texture below.
-    uint8_t *p = G.data(buf);
-    if (!p) { LOG("[RED] movie: client buffer in native-texture mode has no texture object"); return 0x100b; }
+    // In native-texture mode, G.data(buf) is an opaque texture object, and MK11 reports byte capacity 0.
+    // Opt-in DM_MOVIE_NATIVE_TEXTURE_ZERO_CAP=1 (profile, start-up; default 0) allows cap == 0 while still rejecting !p and cap 1..7; the texture is checked by nvn_host_write_texture below.
+    static int zero_cap = -1; if (zero_cap < 0) { const char *e = getenv("DM_MOVIE_NATIVE_TEXTURE_ZERO_CAP"); zero_cap = e && atoi(e) != 0; }
+    uint8_t *p = G.data(buf); size_t cap = G.cap(buf);
+    if (!p || (cap < 8 && !(zero_cap && cap == 0))) { LOG("[RED] movie: client buffer in native-texture mode is %zu bytes, needs 8 (a texture object)", cap); return 0x100b; }
     void *tex = p; int tw = 0, th = 0, f = nvn_host_write_texture(tex, NULL, 0, 0, 0, &tw, &th);
     if (f < 0) { LOG("[RED] movie: buffer data %p in native-texture mode is not a texture object", tex); return 0x100b; }
     if (f != 0x25 && f != 0x38 && f != 0x6d && f != 0x37 && !d->red_img++) LOG("[RED] movie: client texture format %#x is not RGBA8 / RGBX8 (sRGB included), writing in RGBA byte order", f);   // Metroid Dread: RGBX8_SRGB

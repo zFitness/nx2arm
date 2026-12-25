@@ -18,7 +18,7 @@ Not an emulator. Porting, building and running all happen on the device — no c
 
 | 🎮 **Games** | 📱 **Android + ARM Linux** | 🤖 **Built-in agent** | 📚 **Porting cases & docs** |
 |:---:|:---:|:---:|:---:|
-| **[<!-- count:ported -->119 / 220<!-- /count --> profiles](docs/PORT_CHECKLIST.md)**<br>every game can be tried | The phone APK and the ARM64 Linux launcher (AppImage)<br>one porting pipeline, built on the device itself | Runs in the device's own Linux environment<br>an offline case knowledge base that reads the logs itself | [Porting guide](docs/PORTING_GUIDE.md) · [Full checklist](docs/PORT_CHECKLIST.md)<br>[Getting started](docs/GETTING_STARTED.md) |
+| **[<!-- count:ported -->199 / 297<!-- /count --> profiles](docs/PORT_CHECKLIST.md)**<br>every game can be tried | The phone APK and the ARM64 Linux launcher (AppImage)<br>one porting pipeline, built on the device itself | Runs in the device's own Linux environment<br>an offline case knowledge base that reads the logs itself | [Porting guide](docs/PORTING_GUIDE.md) · [Full checklist](docs/PORT_CHECKLIST.md)<br>[Getting started](docs/GETTING_STARTED.md) |
 
 </div>
 
@@ -196,7 +196,7 @@ sudo pacman -S --needed --noconfirm \
 
 ## Games
 
-The porter carries **<!-- count:ported -->119 / 220<!-- /count -->** profiles, and every game can be tried. No per-game listing here: the state, version, tested device and credit of each game are in [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md).
+The porter carries **<!-- count:ported -->199 / 297<!-- /count -->** profiles, and every game can be tried. No per-game listing here: the state, version, tested device and credit of each game are in [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md).
 
 ## For players: port a game without programming
 

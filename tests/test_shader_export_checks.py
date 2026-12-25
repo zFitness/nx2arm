@@ -116,6 +116,7 @@ class ExportChecks(unittest.TestCase):
                    tempfile=tempfile, subprocess=subprocess, dmsv=dmsv, Path=Path, re=re, time=time,
                    shader_products=products, GAME=game, MAP=str(table), XLATE_DLL='translator.dll',
                    spirv_patches=lambda: {},   # the profile's SPIR-V patches: none in this fixture
+                   XLATE_ENV=dict(os.environ, DM_SHADER_CBUF_BOUNDS='0'),
                    a=SimpleNamespace(pkg=str(self.root/'pkg'), out=str(self.out), capture=None, keys='',
                                      jobs=self.jobs, dotnet='dotnet', zstd=self.zstd, report=str(self.report),
                                      spirv_tools=None),

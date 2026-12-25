@@ -18,3 +18,5 @@ env	DM_VK_CROSS_BRIDGE=1
 env	DM_VK_GS_SPLIT=1
 readme_image	docs/images/nier-automata/geometry-after.jpg
 readme_tag	v0.4.0
+# writes regions of 512x512 arrays via WriteTexels; re-upload only levels and layers whose pages changed (gfx_vk_tex.c)
+env	DM_VK_PKG_PART=1

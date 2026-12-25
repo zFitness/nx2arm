@@ -15,6 +15,7 @@ enum vk_quirk {
     VQ_VB_REBIND,    // every draw binds its vertex buffers again (gfx_vk_exec_draws.inc): the driver loses them between draws that the bind cache sees as unchanged
     VQ_FEEDBACK_COPY,   // a draw that samples an attachment of its own pass samples a copy (gfx_vk_exec_draws.inc fb_mark); default of DM_VK_FEEDBACK_COPY
     VQ_NO_DTIMING,      // VK_GOOGLE_display_timing stays unused: no desired-present times, no past-presentation queries (gfx_vk_present.c pace_desired, present_window)
+    VQ_UNORM_TRUNC,     // trunc(texel * 255) and floor(texel * 255) get texel * 255 biased by 0.25 at shader load (gfx_vk_shader.c spv_unorm_trunc): 8-bit texels come back at half precision
     VQ_COUNT
 };
 

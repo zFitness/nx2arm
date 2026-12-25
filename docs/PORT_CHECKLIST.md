@@ -13,7 +13,7 @@ with — the game is not missing on Android.
 
 These have an official Android release too, and are ported here anyway: Unpacking.
 
-**119 / 220 ported**
+**199 / 297 ported**
 
 This file is generated: `python3 docs/gen_tables.py` reads the profiles and writes it. The facts
 in a row are the profile's own — the name and the version from `game.tsv`, the status, the note
@@ -35,10 +35,12 @@ the author of the commit that introduced them.
 - [ ] ANIMAL WELL · `010020D01AD24000` · 1.0.10
 - [x] APE OUT · `01005B100C268000` · experimental · v262144 Retroid Pocket Nova RPN (Snapdragon 8 Gen 2, Adreno 740, Android 16)
 - [x] Apollo Justice: Ace Attorney Trilogy · `010020D01B890000` · wip · v0 OnePlus 8 IN2010 (Snapdragon 865, Adreno 650) · ported by @armyja
-- [x] ASTRAL CHAIN · `01007300020FA000` · playable · 1.0.1 AYN Odin 2 (Adreno 740, Android 13, Turnip)
+- [x] ASTRAL CHAIN · `01007300020FA000` · playable · 1.0.1 AYN Odin 2 (Adreno 740, Android 13, Turnip); AYN Odin 3 (Adreno 830, Android 15, MrPurple T30 Turnip)
 - [x] ASTRONEER · `0100E63013E60000` · playable · v2359296 POCO F8 Pro 2510DPC44G (Snapdragon 8 Elite, Adreno 830, Android 17)
-- [x] Atelier Ryza 2: Lost Legends & the Secret Fairy DX · `01004D5023B32000` · experimental · v65536 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13; Mesa Turnip KIMCHI v26.0.0_R8)
+- [x] Atelier Ryza 2: Lost Legends & the Secret Fairy DX · `01004D5023B32000` · playable · v65536 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13; Mesa Turnip KIMCHI v26.0.0_R8) · ported by @rospec14
 - [x] Atelier Ryza: Ever Darkness & the Secret Hideout DX · `0100199023B2E000` · playable · v65536 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13; Mesa Turnip KIMCHI v26.0.0_R8)
+- [x] Atelier Yumia: The Alchemist of Memories & the Envisioned Land · `0100544020572000` · playable · v917504 (1.7.0) AYN Odin 3 (Adreno 830, Android 15); system driver; AYN Thor (Adreno 740, Android 13), Turnip Gen8 V39
+- [x] Atelier Yumia: The Alchemist of Memories & the Envisioned Land · `010054A020574000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [ ] Balatro · `0100CD801CE5E000` · 1.1.3
 - [ ] Bastion · `010038600B27E000` · 1.0.0
 - [ ] Batman: Arkham Knight · `0100ACD0163D0000` · 1.0.5
@@ -47,7 +49,7 @@ the author of the commit that introduced them.
 - [ ] Bayonetta 3 · `01004A4010FEA000` · 1.2.0
 - [ ] Big Brain Academy: Brain vs. Brain · `0100620012D6E000` · 1.2.0
 - [x] Blasphemous 2 · `010040801A4C8000` · playable · update 1.0.8 · 60 fps · ported by @shirai91
-- [x] BlazBlue Centralfiction Special Edition · `0100EE800C93E000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] BlazBlue Centralfiction Special Edition · `0100EE800C93E000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @shirai91
 - [ ] Brain Memory Training Academy · `0100F5D01DA3A000` · 1.0.0
 - [x] Brotato · `01002EF01A316000` · playable · 1.1.15.4 Xiaomi 23117RK66C (Android 16) · ported by @zFitness
 - [ ] Burnout Paradise Remastered · `0100DBF01000A000` · 1.0.0
@@ -58,13 +60,14 @@ the author of the commit that introduced them.
 - [x] Catherine: Full Body (Korean / Chinese release) · `0100BC4010896000` · experimental · v0 Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @zFitness
 - [x] Celeste · `01002B30028F6000` · playable · update 1.4.1.1 · 60 fps · ported by @shirai91
 - [ ] Chained Echoes · `0100C510166F0000` · 1.1.1
-- [x] Crash™ Team Racing Nitro-Fueled · `0100F9F00C696000` · boots · v983040 Samsung Galaxy S23+ SM-S916B (Snapdragon 8 Gen 2, Adreno 740, Android 16)
+- [x] Crash™ Team Racing Nitro-Fueled · `0100F9F00C696000` · playable · v983040 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13); Samsung Galaxy S23+ SM-S916B (Snapdragon 8 Gen 2, Adreno 740, Android 16)
 - [ ] Cult of the Lamb · `01002E7016C46000` · 1.5.28
 - [ ] Cuphead · `0100A5C00D162000` · 1.3.7
 - [x] Dark Souls: Remastered · `01004AB00A260000` · playable · update 1.0.3 · 30 fps · ported by @shirai91
 - [ ] DAVE THE DIVER · `010097F018538000` · v1.0.6.1267
 - [x] Dead Cells · `0100646009FBE000` · playable · 1.25.0 Xiaomi 23117RK66C (Android 16) · ported by @zFitness
 - [x] DEAD OR ALIVE Xtreme 3 Scarlet · `01009CC00C97C000` · boots · v393216 Retroid Pocket Nova RPN (Snapdragon 8 Gen 2, Adreno 740, Android 16)
+- [x] Depixtion · `0100C9100FAE2000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [ ] Diablo II: Resurrected · `0100726014352000` · 1.0.34.0
 - [ ] Diablo III: Eternal Collection · `01001B300B9BE000` · 2.7.7.92380
 - [ ] Digimon Story Cyber Sleuth: Complete Edition · `010014E00DB56000` · 1.0.3
@@ -84,6 +87,7 @@ the author of the commit that introduced them.
 - [x] DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition · `01006C300E9F0000` · playable · v262144 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13, Turnip) · ported by @rospec14
 - [x] Dying Light: Platinum Edition · `01008C8012920000` · playable · v327680 POCO F8 Pro 2510DPC44G (Snapdragon 8 Elite, Adreno 830, Android 17)
 - [ ] EA SPORTS FC 27 · `0100C49025D3E000` · 1.8d.310c · 60 fps
+- [x] ENDER LILIES: Quietus of the Knights · `0100CCF012E9A000` · experimental · v458752 1.1.5c AYN Odin 2 (Adreno 740, Turnip)
 - [x] Fate/Samurai Remnant · `01003AE01AA76000` · experimental · 1.3.2 AYN Odin 2 · ported by @rospec14
 - [x] FIFA 21 Legacy Edition · `01000A001171A000` · experimental · v0 Xiaomi 17 (Adreno 840, Android 17) · ported by @yidefu2012-cloud
 - [x] Final Fantasy Resonance · `0100606026F12000` · playable · update 1.0.1 · 60 fps · Asian release: tested on the Legion Y700 TB321FU (Adreno 750) with a Turnip Vulkan driver · ported by @shirai91
@@ -95,21 +99,39 @@ the author of the commit that introduced them.
 - [ ] FINAL FANTASY XII THE ZODIAC AGE · `0100EB100AB42000` · 1.1.0
 - [x] Fire Emblem Engage · `0100A6301214E000` · playable · update 2.0.0 · 60 fps (30 on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver; Qualcomm's own driver mis-draws Engage Attacks (#122) · ported by @intermission88
 - [x] Fire Emblem: Three Houses · `010055D009F78000` · playable · v327680 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @shirai91
+- [x] Five Nights at Freddy's: Help Wanted 2 · `010032F01F7CC000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Five Nights at Freddy's: Into the Pit · `010015F01C8EC000` · playable · v458752 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Five Nights at Freddy's: Security Breach · `01009060193C4000` · playable · v262144 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Five Nights at Freddy's: Sister Location · `01003B200E440000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] FM24 Touch · `01008B101B87A000` · playable · update 1.0.1 · 60 fps · OpenGL ES · touch or controller · ported by @shirai91
 - [x] Football Manager 26 Touch · `0100D4A023450000` · playable · update 1.0.2 · 30 fps (as on Switch) · played by touch · port with a Turnip Vulkan driver (the crowd glitches on Qualcomm's driver) · ported by @shirai91
+- [x] Freddy Fazbear's Pizzeria Simulator · `01009C000E442000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Grand Theft Auto: Vice City – The Definitive Edition · `0100182014022000` · playable · v524288 AYN Odin3 (Adreno 830, Turnip 27.0.0-devel, Android 15)
+- [x] Graveyard Keeper · `0100B6800B5C8000` · playable · v393216 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] Graveyard Keeper 2 · `0100005027A18000` · playable · update 1.0.4 · 60 fps (30 on Switch) · ported by @shirai91
 - [ ] Hades · `0100535012974000` · 1.0.38233
 - [x] Hades II · `0100A00019DE0000` · playable · update 1.0 · 60 fps · ported by @shirai91
+- [x] HARVESTELLA · `0100521017B2A000` · playable · v131072 (1.0.2) AYN Thor and Odin 2 Mini (Adreno 740), AYN Odin 3 (Adreno 830); Turnip StevenMX V39 (patched)
+- [x] Hatsune Miku: Project DIVA Mega Mix · `01001CC00FA1A000` · experimental · v0 and v393216 Xiaomi 15 Ultra (Snapdragon 8 Elite, Adreno 830, Android 17, Qualcomm 512.800.75)
+- [x] HatsuneMikuLogicPaintS · `0100B4101459A000` · playable · v458752 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [ ] Hollow Knight · `0100633007D48000` · 1.5.12620
 - [x] Hollow Knight: Silksong · `010013C00E930000` · playable · update 1.0.30000 · 60 fps · ported by @shirai91
 - [ ] Hyrule Warriors: Age of Calamity · `01002B00111A2000` · 1.3.0 · 60 fps
 - [ ] Hyrule Warriors: Definitive Edition · `0100AE00096EA000` · 1.0.1
+- [x] KEMONO FRIENDS PICROSS · `01004B100BDA2000` · playable · v0 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Kingdom Two Crowns · `01005EF003FF2000` · playable · v2359296 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Kingdom: New Lands · `0100BD9004AB6000` · playable · v262144 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] Kirby and the Forgotten Land · `01004D300C5AE000` · playable · update 1.1.0 · 30 fps (as on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · ported by @DPR
 - [ ] Kirby Star Allies · `01007E3006DDA000` · 4.0.0a
 - [x] Kirby's Return to Dream Land Deluxe · `01006B601380E000` · playable · 60 fps · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · needs your console's firmware for its fonts (`--firmware`) · ported by @DPR
+- [x] Kubits Gallery · `0100D5701E874000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] Layton's Mystery Journey: Katrielle and the Millionaires' Conspiracy DX+ · `0100FDB00AA80000` · playable · v65536 iQOO 9 V2171A (Snapdragon 8 Gen 1, Adreno 730, Android 15) · ported by @Bokyer
+- [x] LEGO® Harry Potter™ Collection · `010052A00B5D2000` · playable · v131072 Samsung Galaxy S23 Ultra SM-S918B (Snapdragon 8 Gen 2, Adreno 740, Android 17)
+- [x] Library Of Ruina · `0100E7A019246000` · playable · v262144 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Logic Pic · `0100ADE018E72000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] Lonely Mountains: Downhill · `0100A0C00E0DE000` · playable · base game 1.0.5 · 60 fps on Retroid Pocket 6 with PurpleVK · **work in progress**: brief transition glitch and occasional black/white flashes · ported by @alexsg91
 - [x] Luigi's Mansion 3 · `0100DCA0064A6000` · experimental · v327680 Xiaomi 17 (Adreno 840, Android 17) · ported by @yidefu2012-cloud
+- [x] Magical Girl Witch Trials · `01006C5027060000` · playable · v65536 Xiaomi Redmi K60 (23013PC75G, Snapdragon 8+ Gen 1, Adreno 730, Vulkan 1.1, Android 15)
 - [ ] Mario & Luigi: Brothership · `01006D0017F7A000` · 1.0.0 · 60 fps
 - [ ] Mario + Rabbids Kingdom Battle · `010067300059A000` · 1.9.589692
 - [ ] Mario + Rabbids® Sparks of Hope · `0100317013770000` · 1.6.2225577
@@ -117,6 +139,7 @@ the author of the commit that introduced them.
 - [ ] Mario Kart 8 Deluxe · `0100152000022000` · 4.0.0
 - [ ] Mario Party Superstars · `01006FE013472000` · 1.1.1
 - [x] Mario vs. Donkey Kong · `0100B99019412000` · playable · update 1.0.1 · 60 fps · ported by @shirai91
+- [x] Mega Man 11 · `0100B0C0086B0000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] Mega Man Battle Network Legacy Collection Vol. 1 · `010038E016264000` · playable · update 1.0.2 · 60 fps, held · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver (Qualcomm's driver crashes or runs at 30) · Battle Network 1, 2 and 3 played: saves, battles, maps, gallery · the launcher's menus draw fully from the second port with the device connected after a first run (it builds some shaders at run time) · ported by @rospec14
 - [x] Mega Man Battle Network Legacy Collection Vol. 2 · `0100734016266000` · playable · update 1.0.3 · 60 fps, held · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · Battle Network 4, 5 and 6 played: saving, loading, battles, gallery · the launcher's menus draw fully from the second port with the device connected after a first run (it builds some shaders at run time) · ported by @rospec14
 - [ ] Mega Man Legacy Collection · `01002D4007AE0000` · 1.0.3
@@ -125,19 +148,26 @@ the author of the commit that introduced them.
 - [ ] Metroid Prime 4: Beyond · `010019A01E2F2000` · 1.1.0
 - [ ] Metroid Prime Remastered · `010012101468C000` · 1.0.0
 - [ ] Minecraft Dungeons II · `0100A7C01B792000` · 1.1.3.0 · 60 fps
-- [ ] Monster Hunter Rise · `0100B04011742000` · 16.0.2 · 60 fps
+- [x] Monster Hunter Rise · `0100B04011742000` · experimental · v2228224 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [ ] Monster Train 2 · `010051701FB46000` · 1.1.1
-- [x] Mortal Kombat 11 · `0100F2200C984000` · experimental
+- [x] Mortal Kombat 1 · `01006560184E6000` · experimental · 1.29.0 RedMagic 11 Pro NX809J (Adreno 840, Android 16; Turnip Gen8 V39 patched, Mesa 27.0.0-devel git-2648b2059f)
+- [x] Mortal Kombat 11 · `0100F2200C984000` · playable · v1703936 RedMagic 11 Pro NX809J (Adreno 840; Turnip Gen8 V39 patched, Mesa 27.0.0-devel git-2648b2059f)
 - [x] MotoGP™18 · `0100361007268000` · playable · base game (v0) Redmi Turbo 3 (Snapdragon 8s Gen 3, Adreno 735)
+- [x] Moving Out · `0100C4C00E73E000` · playable · v393216 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Moving Out 2 · `010065D018172000` · playable · v327680 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] My Nonogram Waifu: Forbidden Love · `010019801C616000` · playable · v0 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [ ] Need For Speed™ Hot Pursuit Remastered · `010029B0118E8000` · 1.0.3 · 60 fps
 - [x] NEO: The World Ends with You · `010043B013C5C000` · playable · update 1.03 · ported by @shirai91
 - [x] NieR:Automata The End of YoRHa Edition · `010056B015FE8000` · experimental · v131072 Xiaomi POCO F5 23049PCD8G (Snapdragon 7+ Gen 2 SM7475, Adreno 725, Android 15; Mesa Turnip v26 R8); Xiaomi Pad 7 2410CRP4CG (Snapdragon 7+ Gen 3 SM7675; Mesa Turnip v26 R8); Retroid Pocket 6 (Snapdragon 8 Gen 2, Adreno 740; Mesa Turnip v27.0.0-R2) · ported by @poweron0102
 - [x] NieR:Automata The End of YoRHa Edition · `0100B8E016F76000` · experimental · v65536 Retroid Pocket 6 (Snapdragon 8 Gen 2, Adreno 740; Mesa Turnip v27.0.0-R2) · ported by @AlanConstantino
 - [x] NOBUNAGA'S AMBITION: Shinsei · `01007AB012872000` · playable · v65536 Lenovo Legion Y700 TB321FU (Snapdragon 8 Gen 3, Adreno 750, Android 16) · ported by @mijuu
-- [x] OCTOPATH TRAVELER · `010057D006492000` · boots · v327680 Red Magic Astra NP05J (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @sid350
+- [x] NONO ADVENTURE · `0100DC201AB0C000` · playable · v0 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Nonogram Minimal · `0100530012364000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Nonograms Prophecy · `0100FF500E738000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] OCTOPATH TRAVELER · `010057D006492000` · playable · v327680 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @sid350
 - [x] OCTOPATH TRAVELER 0 · `01005270232F2000` · playable · update 1.0.5 · 60 fps · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · ported by @intermission88
 - [x] OCTOPATH TRAVELER 0 (Chinese release) · `01001300232F4000` · playable · update 1.0.5 · 60 fps · the Chinese and Korean release · tested on the Xiaomi 23117RK66C (Android 16) · port with Game language: Chinese (Simplified) (`--language zh-Hans`) · ported by @zFitness
-- [x] OCTOPATH TRAVELER II · `0100A3501946E000` · playable · update 1.1.1 · 30 fps (the game's own cap) · tested on the Xiaomi 23117RK66C (Android 16, Adreno 750) with a Turnip Vulkan driver · ported by @zfitness
+- [x] OCTOPATH TRAVELER II · `0100A3501946E000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @zfitness
 - [ ] Ori and the Blind Forest: Definitive Edition · `010061D00DB74000` · 1.0.2
 - [x] Ori and the Will of the Wisps · `01008DD013200000` · experimental · v196608 POCO X3 Pro (Snapdragon 860, Adreno 640, Android 13), community test
 - [ ] Overcooked! All You Can Eat · `0100F28011892000` · 1.0.12 · 60 fps
@@ -145,9 +175,43 @@ the author of the commit that introduced them.
 - [x] Paper Mario: The Thousand-Year Door · `0100ECD018EBE000` · wip · update 1.0.1 · 60 fps (30 on Switch) · **work in progress**: playable, but lighting flickers (walls go black for single frames after a fall) · ported by @shirai91
 - [ ] Patrick's Parabox · `0100E44016C22000` · 1.0.1
 - [ ] Persona 4 Golden · `010062B01525C000` · 1.0.2
-- [ ] Persona 5 Royal · `01005CA01580E000` · 1.0.2
+- [x] Persona 5 Royal · `01005CA01580E000` · playable · v65536 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13)
+- [x] Phoenix Wright: Ace Attorney Trilogy · `0100CB000A142000` · playable · 1.1.0 AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Android 13)
+- [x] Pic-a-Pix Deluxe · `01005F900416E000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Pic-a-Pix Pieces · `010065500C980000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross -LogiartGrimoire- · `010061501E5C4000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] PICROSS LORD OF THE NAZARICK · `010012100E8DC000` · playable · v0 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] PICROSS Records of The Shield Hero · `01004C602018A000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross S · `0100BA0003EEA000` · playable · v524288 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] PICROSS S CAPCOM CLASSICS edition · `01009AD023F90000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] PICROSS S Doraemon & F Characters edition · `01002B901FA74000` · playable · v0 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross S GENESIS & Master System edition · `010089701567A000` · playable · v196608 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] PICROSS S NAMCO LEGENDARY edition · `010015101DEF8000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] PICROSS S SNK CLASSICS ＆ NEOGEO edition · `0100122023706000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] Picross S+ · `0100D7B01AE58000` · playable · update 1.0.1 · Retroid Pocket 6 / PurpleVK · menu and puzzle verified; **Mali rendering issues** · ported by @alexsg91
+- [x] Picross S2 · `0100C9600A88E000` · playable · v458752 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross S3 · `010079200D330000` · playable · v655360 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross S4 · `0100C250115DC000` · playable · v589824 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross S5 · `0100AC30133EC000` · playable · v524288 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross S6 · `010025901432A000` · playable · v393216 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross S7 · `01009B2016104000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross S8 · `01002CE017D26000` · playable · v0 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross S9 · `010021A0197BA000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] PICROSS X : PICBITS VS UZBOROSS · `0100F08018840000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picross™ : Juufuutei Raden™'s Guide for Pixel Museum · `01003D2020ABA000` · playable · v196608 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Pictooi · `0100C8B0153CE000` · playable · v0 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] PictoQuest · `010043B00E1CE000` · playable · v196608 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Picture Painting Puzzle 1000! · `0100A1A00C5D8000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Piczle Colors · `010029600CD44000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Piczle Cross Adventure · `01000EE010B40000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Piczle Cross: Rune Factory · `0100147020984000` · playable · v262144 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Piczle Cross: Story of Seasons · `01003F201C5BA000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Piczle Lines 2: Into The Puzzleverse · `01008B1019442000` · playable · v196608 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Piczle Lines DX · `01006960121A8001` · playable · v0 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Piczle Lines DX 500 More Puzzles! · `01006960121A8002` · playable · v0 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Piczle Puzzle & Watch Collection · `01001A30155B6000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [ ] Pikmin 4 · `0100B7C00933A000` · 1.1.1 · 60 fps
+- [x] Pixel Puzzle Makeout League · `010000E00E612000` · playable · v196608 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] Pokémon Brilliant Diamond · `0100000011D90000` · playable · update 1.3.0 · 60 fps (30 on Switch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · ported by @intermission88
 - [x] Pokémon Legends: Arceus · `01001F5010DFA000` · playable · update 1.1.1 · 60 fps (corrected delta patch) · tested on the AYN Thor (Adreno 740) with a Turnip Vulkan driver · ported by @shirai91
 - [x] Pokémon Legends: Z-A · `0100F43008C44000` · playable · update 2.0.2 · 30 fps (as on Switch) · **tested to Lumiose station**: the city and battles not checked yet · ported by @shirai91
@@ -160,24 +224,29 @@ the author of the commit that introduced them.
 - [ ] Portal · `01007BB017812000` · 1.0.3
 - [ ] Portal 2 · `0100ABD01785C000` · 1.0.3
 - [ ] Princess Peach: Showtime! · `01007A3009184000` · 1.0.0 · 60 fps
+- [x] Puppy Cross · `0100A2B013C4E000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [ ] Raging Loop · `010020400E1C2000` · 1.0.0
 - [ ] Rayman Legends: Definitive Edition · `01005FF002E2A000` · 1.2
 - [ ] Red Dead Redemption · `01007820196A6000` · 1.0.7 · 60 fps
+- [x] Refunct · `01007A800D520000` · experimental · v65536 Lenovo Legion Y700 TB321FU (Snapdragon 8 Gen 3, Adreno 750, Android 16)
 - [ ] Return of the Obra Dinn · `010032E00E6E2000` · 1.0.1
 - [x] Rhythm Heaven Groove · `0100D9F01D474000` · playable · base game 1.0.0 · 60 fps · tested on the Xiaomi 15 (Adreno 830) · ported by @Flying-dragon-boxing
 - [ ] ROMANCE OF THE THREE KINGDOMS 8 REMAKE · `0100C2A01A730000` · 1.1.3
 - [x] ROMANCE OF THE THREE KINGDOMS XIV · `0100CD4012DCA000` · playable · v786432 Xiaomi 2410DPN6CC haotian (Snapdragon 8 Elite, Adreno 830, Android 16) · ported by @shirai91
 - [ ] ROMANCE OF THE THREE KINGDOMS XIV: Diplomacy and Strategy Expansion Pack · `0100ED7012DB2000` · 1.0.10
 - [x] Romancing SaGa 2: Revenge of the Seven · `010045301B86C000` · experimental · v196608 AYN Odin 2 (Snapdragon 8 Gen 2 QCS8550, Adreno 740, Android 13; Mesa Turnip KIMCHI v26.0.0_R8) · ported by @rospec14
-- [x] Rune Factory 3 Special · `0100E000191B4000` · experimental · ported by @rospec14
-- [x] Rune Factory 5 · `01002F7013224000` · experimental · v131072 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13) · ported by @rospec14
+- [x] Rune Factory 3 Special · `0100E000191B4000` · playable · v131072 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13) · ported by @rospec14
+- [x] Rune Factory 5 · `01002F7013224000` · playable · v131072 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13) · ported by @rospec14
 - [x] Rune Factory: Guardians of Azuma · `01003AF0200B0000` · experimental · v589824 AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, Android 13, Turnip) · ported by @rospec14
+- [x] Sakuna: Of Rice and Ruin · `0100B1400E8FE000` · playable · 1.0.9 AYN Odin 2 (Adreno 740, Android 13, Turnip)
 - [ ] SHIN MEGAMI TENSEI V: Vengeance · `010069C01AB82000` · 1.0.3 · 60 fps
 - [ ] Sid Meier's Civilization VI · `010044500C182000` · 1.2.19
 - [ ] Sid Meier's Civilization VII · `0100C3601518C000` · 1.5.0.1
 - [x] Silver Pines · `0100D5B026844000` · playable · v131072 POCO X3 Pro (Snapdragon 860, Adreno 640, Android 13), community test · ported by @zfitness
 - [ ] Sonic Superstars · `01008F701C074000` · 1.1.8
 - [x] South Park: The Stick of Truth · `010043600B6A6000` · playable · base game 1.0.0 · 30 fps · a Vulkan 1.3 driver is needed (Turnip packed on the Adreno 640) · ported by @Absenti
+- [x] Squeakross: Home Squeak Home · `0100E1D01EB2E000` · playable · v262144 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
+- [x] Stacklands · `01008B701BEE8000` · playable · v65536 Lenovo Legion Y700 (TB322FC, Snapdragon 8 Elite, Adreno 830, Vulkan 1.3, Android 16)
 - [x] STAR OCEAN First Departure R · `0100EBF00E702000` · playable · v0 AYN Odin 2 (Snapdragon 8 Gen 2 QCS8550, Adreno 740, Android 13; Mesa Turnip KIMCHI v26.0.0_R8) · ported by @rospec14
 - [ ] SteamWorld Dig · `01009320084A4000` · 1.12.0
 - [ ] SteamWorld Dig 2 · `0100CA9002322000` · 4.1.1
@@ -200,12 +269,14 @@ the author of the commit that introduced them.
 - [ ] Super Monkey Ball Banana Rumble · `010031F019294000` · 2.20
 - [x] Super Robot Wars 30 · `0100ECB0129BE000` · playable · v655360 Lenovo Legion Y700 TB321FU (Snapdragon 8 Gen 3, Adreno 750, Android 16) · ported by @mijuu
 - [ ] SUPER ROBOT WARS Y · `010063301BD50000` · 1.4.1
-- [ ] Super Smash Bros. Ultimate · `01006A800016E000` · 13.0.5
+- [x] Super Smash Bros. Ultimate · `01006A800016E000` · playable · v2031616 Google Pixel 10 Pro (PowerVR D-Series DXT-48-1536, Android 17)
 - [ ] Taiko Risshiden V DX · `0100346017304000` · 1.1.1
 - [x] Tales of Berseria Remastered · `01003FD01F22E000` · playable · v262144 (1.0.5) Sony XQ-DQ72 (Adreno 740) and OnePlus 15 (Snapdragon 8 Elite Gen 5) · ported by @C1oudust
+- [x] Tales of Berseria Remastered (Western release) · `0100C2801F22C000` · playable · v262144 (1.0.5) AYN Thor and Odin 2 Mini (Adreno 740), AYN Odin 3 (Adreno 830); Turnip StevenMX V39 (patched)
 - [x] Tales of Eternia Remastered · `010006E0230AC000` · playable · update 2.0.0 · 60 fps · ported by @shirai91
 - [ ] Team Sonic Racing · `010092B0091D0000` · 1.0.3
 - [x] Teenage Mutant Ninja Turtles: Shredder's Revenge · `0100BB8017F24000` · playable · v589824 Xiaomi 23117RK66C (Android 16) · ported by @zFitness
+- [x] Terminator 2D: NO FATE · `0100B51020B68000` · playable · v262144 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] Tetris® Effect: Connected · `0100DE501433A000` · wip · v1310720 AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Android 13)
 - [x] The Binding of Isaac: Afterbirth+ · `010021C000B6A000` · playable · v524288 OnePlus 11 CPH2449 (Snapdragon 8 Gen 2, Adreno 740, Android 15) · ported by @randall-liao
 - [ ] The Binding of Isaac: Rebirth · `01009BC00C38A000` · 1.0
@@ -225,21 +296,27 @@ the author of the commit that introduced them.
 - [x] Trials of Mana · `0100E2D00FE90000` · playable · 1.1.1 Lenovo Legion Y700 TB321FU (Snapdragon 8 Gen 3, Adreno 750, Android 16, Turnip 26.2.3)
 - [ ] TRIANGLE STRATEGY · `0100CC80140F8000` · 1.1.1 · 60 fps
 - [ ] TUNIC · `0100DA801624E000` · 1.0.3 · 60 fps
+- [x] Ultimate Custom Night · `010033500E444000` · playable · v131072 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [x] Ultra Kaiju Monster Rancher · `01008E0019388000` · playable · update 1.0.1 · 30 fps (60 runs the game twice as fast) · tested on the AYN Odin 2 (Adreno 740) with a Turnip Vulkan driver · handheld 3D resolution by default, docked in the app menu · tested through the tutorials and battles · ported by @rospec14
 - [x] UNDER NIGHT IN-BIRTH Exe:Late[cl-r] · `010038C00EC34000` · playable · update 1.0.3 · 60 fps · ported by @shirai91
 - [x] UNDER NIGHT IN-BIRTH II Sys:Celes · `0100BD401D18A000` · playable · update 1.42 · 60 fps · ported by @shirai91
 - [x] Unicorn Overlord · `010069401ADB8000` · boots · update 1.05 · 60 fps · **boots**: saving and a full battle not tested yet · ported by @shirai91
-- [x] Unicorn Overlord (Asia) · `010054B01AD92000` · experimental · v262144 Lenovo Legion Y700 TB320FC (Snapdragon 8+ Gen 1, Adreno 730, Vulkan 1.1, Android 15) · ported by @shirai91
+- [x] Unicorn Overlord (Asia) · `010054B01AD92000` · playable · v262144 Xiaomi Redmi K60 (23013PC75G, Snapdragon 8+ Gen 1, Adreno 730, Vulkan 1.1, Android 15) · ported by @shirai91
 - [x] Unpacking · `0100701015846000` · playable · update 2.01 · 60 fps · played by touch · ported by @shirai91
 - [x] Untitled Goose Game · `010082400BCC6000` · playable · update 1.1.2 · 60 fps · ported by @christianoguedes
+- [x] Urban Jungle · `0100304027592000` · playable · 1.0.1 AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Android 13)
+- [x] Village in the Shade · `0100254027E50000` · playable · v65536 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16; Mesa Turnip)
 - [x] Viractal: Will You Trust Your Party? · `0100FD501F95A000` · playable · update 1.4.5 · ported by @shirai91
+- [x] Voxelgram · `0100082010A4E000` · playable · v458752 Lenovo Legion Y700 TB322FC (Snapdragon 8 Elite, Adreno 830, Android 16)
 - [ ] Warhammer Survivors · `0100CAA026246000` · 1.0.0
 - [x] Webbed · `0100842014E72000` · playable · v0 POCO F8 Pro 2510DPC44G (Snapdragon 8 Elite, Adreno 830, Android 17)
 - [ ] Well Dweller · `0100217023F6C000` · 1.0.0
+- [x] Wife Quest · `010082D014B98000` · playable · 1.0.2 AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Android 13)
 - [ ] Xenoblade Chronicles 2 · `0100E95004038000` · 2.1.0
 - [x] Xenoblade Chronicles 3 · `010074F013262000` · wip · update 2.2.0 · 30 fps · **work in progress**: some effects and models don't draw yet · ported by @shirai91
 - [x] Xenoblade Chronicles X: Definitive Edition · `0100453019AA8000` · experimental · 1.0.1 Lenovo Legion Y700 TB321FU (Snapdragon 8 Gen 3, Adreno 750, Android 16, Turnip 26.2.3) · ported by @mijuu
 - [x] Xenoblade Chronicles: Definitive Edition · `0100FF500E34A000` · playable · update 2.0.0 · 30 fps · tested on the AYN Odin 2 with a Turnip driver · **tested to Colony 9**, the pause menu and saving: later maps not checked yet · the scene drops to 896x504 in heavy fights · rarely crashes at boot (restart) · ported by @rospec14
 - [ ] Yoshi's Crafted World · `01006000040C2000` · 1.0.1
+- [x] Ys VIII: Lacrimosa of DANA · `01007F200B0C0000` · playable · v1 (1.05) AYN Odin 3 (Adreno 830, Android 15); system driver
 - [x] Yu-Gi-Oh! Legacy of the Duelist : Link Evolution · `010022400BE5A000` · experimental · v65536 AYN Odin 2 (Snapdragon 8 Gen 2 QCS8550, Adreno 740, Android 13; Mesa Turnip KIMCHI v26.0.0_R8) · ported by @rospec14
 - [x] ŌKAMI HD · `0100276009872000` · experimental · 1.0.0 AYN Odin 2 (Adreno 740, Android 13, Turnip) · ported by @rospec14

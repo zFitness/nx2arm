@@ -53,6 +53,11 @@ static const struct {
     // back; without the timing the game played past that point (the pacing presents as plain FIFO, and the frame generation loses the display's clock on Turnip)
     {VQ_NO_DTIMING, "no_dtiming", "DM_VK_QUIRK_NO_DTIMING", turnip,
      "VK_GOOGLE_display_timing entries and queries stay off: the driver crashes on the present thread with the display-timing bookkeeping, the pacing presents as plain FIFO"},
+    // PowerVR CXTP-48-1536 (Pixel 11 Pro, driver 1.662.3024): an 8-bit texel reads back at half precision, 64/255 as 0.25098 → 63.999 after * 255. The Legend of
+    // Zelda: Breath of the Wild unpacks material flags from its G-buffer as int(trunc(albedo.a * 255)): 64 became 63, whose bits pin the deferred lighting's direct
+    // sun to full, so Link's hair and clothes shaded flat and bright with dark patches where the byte was 68-92 (the Switch presumably reads the byte exactly)
+    {VQ_UNORM_TRUNC, "unorm_trunc", "DM_VK_QUIRK_UNORM_TRUNC", powervr,
+     "an 8-bit texel reads back at half precision, so trunc(texel * 255) can lose 1: texel * 255 moves 0.25 away from zero before a trunc, up before a floor"},
 };
 _Static_assert(sizeof ROWS / sizeof *ROWS == VQ_COUNT, "one row a quirk");
 

@@ -133,12 +133,12 @@ class OodleHost:
         import subprocess, tempfile
         self.err = tempfile.TemporaryFile()
         self.p = subprocess.Popen([str(host), str(modules)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err, env=dict(env or os.environ, DM_OODLE_SERVE='1'))
-        self.n = 0
+        self.n, self.ended = 0, False   # ended: the host is gone (a stream its decoder refuses leaves it answering)
     def __call__(self, comp, n):
         try:
             self.p.stdin.write(struct.pack('<QQ', len(comp), n)); self.p.stdin.write(comp); self.p.stdin.flush()
             got = struct.unpack('<Q', self.p.stdout.read(8))[0]
-        except (BrokenPipeError, struct.error): got = None
+        except (BrokenPipeError, struct.error): got = None; self.ended = True
         if got != n:
             self.err.seek(0)
             raise ValueError(f'the game\'s Oodle in the Mac host failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + self.err.read().decode(errors='replace')[-3000:])
@@ -160,8 +160,9 @@ class R:
         if n < 0: return self.raw(-2 * n).decode('utf-16-le')[:-1]
         return self.raw(n)[:-1].decode('utf-8', 'replace') if n else ''
 
-LEGACY = (4, 7, 8)   # legacy pak versions read (the per-file index); 11 has the encoded one. Version 7 (UE 4.20: Refunct) is version 8's entry layout with the footer's 16-byte
-                     # encryption key GUID in front and the compression method a flag number (LEGACY_METHODS) instead of a name index; its shaders are inline in the cooked packages as in 4
+LEGACY = (4, 5, 7, 8)   # legacy pak versions read (the per-file index); 11 has the encoded one. Version 5 (Piczle Colors) is version 4 with each compressed block's offsets
+                        # relative to its entry (RelativeChunkOffsets, read below as for 7 and 8). Version 7 (UE 4.20: Refunct) is version 8's entry layout with the footer's 16-byte
+                        # encryption key GUID in front and the compression method a flag number (LEGACY_METHODS) instead of a name index; its shaders are inline in the cooked packages as in 4
 V8_METHOD_COUNTS = {0xac: 4, 0xcc: 5}   # footer magic offset from the end distinguishes UE4.22's v8A from v8B
 LEGACY_METHODS = {1: 'Zlib', 2: 'Gzip', 3: 'LZ5', 4: 'Custom'}   # compression flags of a legacy pak (3: DRAGON QUEST XI S's engine, see the header)
 def _zstd(b, n):   # BRAVELY DEFAULT II (a version 8 pak, most blocks Zstd); the phone app ships backports.zstd in files/tool/pylibs
@@ -193,7 +194,7 @@ def pak_version(f):
 def footer(f):
     """(encrypted index, index offset, index size, compression method names by number from 1, version)"""
     back, ver = magic_back(f)
-    if ver == 4:
+    if ver in (4, 5):   # the same footer: encrypted index flag, magic, version, offset, size, SHA-1
         f.seek(-0x2d, 2); ft = f.read(0x2d); ioff, isz = struct.unpack_from('<QQ', ft, 9)
         return ft[0], ioff, isz, [LEGACY_METHODS.get(i, f'flags {i}') for i in range(1, 8)], ver
     if ver == 7:   # encryption key GUID (16), encrypted index flag, magic, version, offset, size, SHA-1; no method names
@@ -241,6 +242,30 @@ def find_key(img, lo, hi, pak):
         w = img[a:a + 32]
         if len(set(w)) >= 20 and opens(w): return w
     return None
+
+UASSET_MAGIC = bytes.fromhex('c1832a9e')   # an Unreal package's first 4 bytes (PACKAGE_FILE_TAG)
+_FILE_KEYS = {}
+def file_key(pak):
+    """The AES key of a pak whose index is open but whose files are encrypted (Five Nights at Freddy's: Security Breach: all 102,744 cooked packages and the global shader cache of
+    fnaf9-Switch.pak): the key that decrypts an encrypted, uncompressed .uasset to the package magic, from the version's own main (<version dir>/ExeFS/main beside the RomFS the pak is
+    in): one main's code stores (code_keys, Security Breach 1.04: found there), else one of its 32-byte windows. None: no encrypted file, an encrypted index (find_key), or no main"""
+    if pak in _FILE_KEYS: return _FILE_KEYS[pak]
+    key = None; ap = os.path.abspath(pak).replace('\\', '/')
+    main = ap.rsplit('/RomFS/', 1)[0] + '/ExeFS/main' if '/RomFS/' in ap else ''
+    with open(pak, 'rb') as f: enc = footer(f)[0]
+    if not enc and os.path.isfile(main):
+        pk = Pak(pak)
+        with pk.f:
+            tgt = next((e for n, e in pk.legacy_shader_entries() if n.endswith('.uasset') and e['encrypted'] and not e['method']), None) if pk.version == 11 else None
+            if tgt: pk.f.seek(tgt['off'] + pk.entry_header); blk = pk.f.read(16)
+        if tgt:
+            img, lo, hi = nso_image(main)[:3]
+            def opens(k): return aes_decrypt(k, blk)[:4] == UASSET_MAGIC
+            key = next((k for k in code_keys(img, lo) if opens(k)), None)
+            if key is None: key = next((img[a:a + 32] for a in range(lo, hi - 32, 4) if len(set(img[a:a + 32])) >= 20 and opens(img[a:a + 32])), None)
+            if key is None: raise ValueError(f'{pak}: its files are encrypted and no key in {main} decrypts them')
+    _FILE_KEYS[pak] = key
+    return key
 
 class Pak:
     def __init__(self, path, key=None):
@@ -310,7 +335,10 @@ class Pak:
         off = r.take('<I' if v >> 31 & 1 else '<Q'); raw = r.take('<I' if v >> 30 & 1 else '<Q')
         size = r.take('<I' if v >> 29 & 1 else '<Q') if meth else raw
         cur, blocks = 53 + (4 + 16 * nblk if meth else 0), []
-        if nblk == 1 and not bsz: bsz = raw   # FINAL FANTASY RESONANCE's pak (UE 5.6) stores block size 0 for a file of one block
+        # A file of one block: the block holds the whole file, whatever the size field says. The engine sets such a block's size to the file's, which the field (size >> 11) cannot hold:
+        # FINAL FANTASY RESONANCE's pak (UE 5.6) stores 0, and Grand Theft Auto: Vice City – The Definitive Edition's rounds down (2,244 bytes: 2,048, where the entry in front of the data
+        # says 2,244; 28,743 of its 52,471 Oodle files), so the game's Oodle was asked for too few bytes and failed
+        if nblk == 1: bsz = raw
         if nblk == 1 and not enc: blocks = [(cur, size)]
         else:
             for _ in range(nblk): s = r.take('<I'); blocks.append((cur, s)); cur += (s + 15) & ~15 if enc else s
@@ -430,6 +458,9 @@ class Toc:
     def of_type(self, t):
         """Indices of the chunks of one EIoChunkType (Unreal Engine 5 numbering: TOC version 4 and later)"""
         return [i for i, c in enumerate(self.ids) if c[11] == t] if self.version >= 4 else []
+    def of_type_any(self, t):
+        """Indices of the chunks of one type, whatever the TOC version (Unreal 4.26's numbering differs: IO_EXPORT_BUNDLE)"""
+        return [i for i, c in enumerate(self.ids) if c[11] == t]
     def ucas(self, part):
         if part not in self.files: self.files[part] = open(self.path[:-5] + ('.ucas' if not part else f'_s{part}.ucas'), 'rb')
         return self.files[part]
@@ -522,16 +553,33 @@ def paks(romfs):
 # Uncompressed or Zlib, it needs no game decoder: the split reads it like a legacy pak (ue_legacy_jobs), and it takes no Unreal decode step
 INLINE_SUFFIXES = ('.uexp', '.uasset', '.bin')
 def _inline_candidate(path):
-    """Whether one version 11 pak could keep its shaders inline: index not encrypted, no compression but Zlib / Gzip, no IoStore beside it and no shader code archive in it"""
+    """Whether one version 11 pak could keep its shaders inline: index not encrypted, no IoStore beside it and no shader code archive in it. Its files may be Oodle-compressed
+    (Five Nights at Freddy's: Security Breach, fnaf9-Switch.pak 7.3 GB / 133,634 files, Oodle + Zlib, GlobalShaderCache-SF_GLSL_SWITCH.bin and no .ushaderbytecode): such a pak is
+    then one of legacy_decoder_paks, whose files the game's own decoder decodes on the device (profile key ue_legacy_decode device)"""
     try:
         with open(path, 'rb') as f: enc, _, _, methods, ver = footer(f)
     except (OSError, ValueError, struct.error): return False
-    if ver != 11 or enc or any(m and m not in ZLIB for m in methods): return False
+    if ver != 11 or enc: return False
     # IoStore beside it (FINAL FANTASY RESONANCE: FFRS-Switch.pak holds configs only, the shaders are in FFRS-Switch.utoc / .ucas): the decode step's
-    if any(f.lower().endswith(('.utoc', '.ucas')) for f in os.listdir(os.path.dirname(path) or '.')): return False
+    # (Unreal 4.26's IoStore, TOC version 2 or 3, has no shader library chunk type: Ender Lilies keeps its material shaders inline in the ExportBundleData chunks of its .utoc,
+    # read by shader_split.ue_legacy_jobs through io_inline_tocs, so a pak beside such TOCs only is still inline)
+    if any(f.lower().endswith(('.utoc', '.ucas')) for f in os.listdir(os.path.dirname(path) or '.')) and not io_inline_tocs(os.path.dirname(path) or '.'): return False
     try: pk = Pak(path)
     except (OSError, ValueError, struct.error): return False
     with pk.f: return not any(n.endswith('.ushaderbytecode') for n in pk.files)
+
+IO_EXPORT_BUNDLE = 2   # EIoChunkType::ExportBundleData of TOC version 2 and 3 (Unreal 4.26): the cooked packages
+def io_inline_tocs(folder):
+    """The IoStore .utoc files of this folder when all of them are Unreal 4.26 ones (TOC version below 4: the shaders are inline in the export bundles and the global shaders in the
+    pak's GlobalShaderCache-*.bin) and none is encrypted; [] when there is none or any other TOC (it keeps the decode step)"""
+    tocs = sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith('.utoc'))
+    if not tocs: return []
+    try:
+        for t in tocs:
+            with open(t, 'rb') as f: h = f.read(96)
+            if h[:16] != TOC_MAGIC or h[16] >= 4 or h[80] >> 1 & 1 or not os.path.isfile(t[:-5] + '.ucas'): return []
+    except OSError: return []
+    return tocs
 
 _INLINE = {}
 def inline_set(pak_paths):
@@ -583,11 +631,13 @@ def shader_archive_sources(romfs):
 def oodle_inline_paks(romfs):
     """The version-11 paks under the RomFS whose shaders are inline in their cooked packages (shader_layout) and whose entries the split cannot decode itself: Oodle blocks
     (Shin Megami Tensei 5 Vengeance) go through the game's own decoder in the split's oodle() serve mode (DM_OODLE_HOST / DM_OODLE_MODULES). Zlib, gzip and LZ4 are decoded here
-    (Pak.read), so a zlib / LZ4 inline pak (OCTOPATH TRAVELER, Tetris Effect: Connected) is not listed — the same shape as legacy_decoder_paks, for the encoded-index paks"""
+    (Pak.read), so a zlib / LZ4 inline pak (OCTOPATH TRAVELER, Tetris Effect: Connected) is not listed — the same shape as legacy_decoder_paks, for the encoded-index paks.
+    An inline pak, an Oodle one included, comes out of unreal_paks(legacy=False) these days (inline_set counts it as the legacy way): the versions are filtered here"""
     out = []
-    for p in unreal_paks(romfs, legacy=False):
+    for p in unreal_paks(romfs):
         try: pk = Pak(p)
         except (OSError, ValueError, struct.error): continue   # an encrypted or unreadable index: shader_archive_sources already reports it (the extraction job)
+        if pk.version in LEGACY: continue
         with pk.f:
             if pk.shader_layout() != 'inline': continue
             if any((e := pk.entry(n))['method'] and e['method'] not in ZLIB and e['method'] != 'LZ4' for n in pk.files): out.append(p)

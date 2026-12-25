@@ -24,9 +24,9 @@ class ComputeWarmup(unittest.TestCase):
         self.assertIn('vk_compute_pipes.bin', src)           # the record of the dispatched keys
         self.assertIn('compute_used(used,', src)             # the warm-up reads it
         self.assertIn('for (int i = 0; i < nu; i++)', src)   # and builds those, not the bundle's
-        self.assertIn('if (key == skip) continue;', src)    # the one that crashed last time is skipped
-        self.assertIn('vk_compute_skip.txt', src)            # where the culprit's key is kept
-        self.assertIn('compute_skip_set(key);', src)         # written down before the build, not after
+        self.assertIn('cskip_has(key)', src)                 # the one that crashed this driver before is skipped (pipelines.inc's list)
+        self.assertIn('vk_compute_crashed.txt', src)         # where the culprits' keys are kept, with the driver version
+        self.assertIn('cskip_load', src)                     # read once, before the warm-up starts
 
     def test_the_warm_up_thread_has_a_stack_of_its_own(self):
         src = csrc.unit(DM / 'gfx_vk_exec.c')

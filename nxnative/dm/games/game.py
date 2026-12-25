@@ -86,7 +86,7 @@ def by_title(tid):
 
 
 # Per-build rows a profile carries for the host (written into its header only when the file exists, so other profiles' headers do not change):
-#   fps_locks.tsv  engine frame limits in game memory (hle_fpslock.c): build, what, ptr_off, field, kind, copies, ptr2
+#   fps_locks.tsv  engine frame limits in game memory (hle_fpslock.c): build, what, ptr_off, field, kind, copies, ptr2 [, inst]
 #   ue_malloc.tsv  Unreal Engine's allocator on a host zone (hle_uemalloc.c): build, what, layout, obj, vtable, cut
 #   ue_cvars.tsv   Unreal console variables the host raises in game memory (hle_uecvar.c): build, what, obj_off, field, kind, copies, value
 BUILD_TABLES = {'fps_locks.tsv': ('DM_GAME_FPS_LOCKS', ('build', 'what', 'ptr_off', 'field', 'kind', 'copies', 'ptr2'), ('FPS_F32', 'VSYNCS_I32', 'MS_F32', 'SEC_F32', 'FPS_I32'), 4),
@@ -102,14 +102,14 @@ def build_table(g, fname):
     for n, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
         if not line.strip() or line.startswith('#'): continue
         c = line.split('\t')
-        if len(c) != len(cols): raise SystemExit(f'{path}:{n}: {len(c)} columns, want {len(cols)} ({", ".join(cols)})')
+        if len(c) != len(cols) and not (fname == 'fps_locks.tsv' and len(c) == len(cols) + 1 and c[-1] in ('0', '1')): raise SystemExit(f'{path}:{n}: {len(c)} columns, want {len(cols)} ({", ".join(cols)})')
         if not re.fullmatch(r'[0-9a-f]{32}', c[0]): raise SystemExit(f'{path}:{n}: build {c[0]!r} is not a 32-digit main build ID')
         kind = c[ki]
         if kind not in kinds: raise SystemExit(f'{path}:{n}: {kind!r} is not one of {", ".join(kinds)}')
         for i, v in enumerate(c):
             if i in (0, 1) or v == kind: continue
             try: int(v, 0)
-            except ValueError: raise SystemExit(f'{path}:{n}: {cols[i]} {v!r} is not a number') from None
+            except ValueError: raise SystemExit(f'{path}:{n}: {(cols + ("inst",))[i]} {v!r} is not a number') from None
         if fname == 'ue_cvars.tsv' and not (1 <= int(c[5], 0) <= 2 and 1 <= int(c[6], 0) <= 0x7FFFFFFF):
             # hle_uecvar.c stores copies in a uint8_t (truncates) and compares value as int32 (turns negative); either row would silently never write
             raise SystemExit(f'{path}:{n}: copies {c[5]} or value {c[6]} out of range (copies 1-2, value 1..2^31-1)')
@@ -167,8 +167,10 @@ def header(g):
     if tds not in ('on', 'off'): sys.exit(f'{g.id}: tex_dyn_slots must be on or off: {tds}')
     tsu = g.get('tex_sparse_upload', 'off')   # a SPARSE-flagged 2D texture on a physical pool is uploaded at its first use with DM_NVN_CPU_TEX2D_FIRST_USE, compressed or not (gfx_vk_tex.c): on / off
     if tsu not in ('on', 'off'): sys.exit(f'{g.id}: tex_sparse_upload must be on or off: {tsu}')
-    ok = g.get('order_keep', 'off')   # Android: NVN barriers of only ORDER_PRIMITIVES / ORDER_FRAGMENTS(_TILED) keep the pass open unless the next draw needs them (android/gfx_vk_exec.c g_order_keep): on / off
-    if ok not in ('on', 'off'): sys.exit(f'{g.id}: order_keep must be on or off: {ok}')
+    ok = g.get('order_keep', 'off')   # Android: NVN barriers of only these bits keep the pass open unless the next draw needs them (android/gfx_vk_exec.c g_order_keep): on (0x7) / off / a hex mask within 0x27
+    try: okm = {'on': 0x7, 'off': 0}[ok] if ok in ('on', 'off') else int(ok, 16)
+    except ValueError: okm = -1
+    if okm < 0 or okm & ~0x27 or okm == 1: sys.exit(f'{g.id}: order_keep must be on, off or a hex mask of bits within 0x27 (not 0x1): {ok}')
     t2r = g.get('android_tbuf_2d_row', 'off')   # Android: a 2D texture bound in a texture buffer slot is read as its row 0 (gfx_vk_tex.c vk_tex_row_view): on / off
     if t2r not in ('on', 'off'): sys.exit(f'{g.id}: android_tbuf_2d_row must be on or off: {t2r}')
     vcr = g.get('vconv_range', 'off')   # vertex attributes converted on the CPU only over the vertices each draw reads (nvn_mtl.m vc_draw_range): on / off
@@ -235,7 +237,7 @@ def header(g):
          f'#define DM_GAME_GPU_TS_SEGMENT {int(gts == "segment")}',
          f'#define DM_GAME_GPU_TICK_NUM {384 if gtr == "614.4" else 12}ull',   # counter ticks per 625 ns
          f'#define DM_GAME_VCONV_RANGE {int(vcr == "on")}',
-         f'#define DM_GAME_ORDER_KEEP {int(ok == "on")}',
+         f'#define DM_GAME_ORDER_KEEP {okm:#x}',
          f'#define DM_GAME_TBUF_2D_ROW {int(t2r == "on")}',
          *build_table_defines(g, q),   # fps_locks.tsv, ue_malloc.tsv: only when the profile has one
          *([f'#define DM_GAME_NVN_API_MAJOR {api.split(".")[0]}', f'#define DM_GAME_NVN_API_MINOR {api.split(".")[1]}'] if g.get('device_api', '') else []),   # without the key: by the SDK version (hle_nvn.c nvn_api)

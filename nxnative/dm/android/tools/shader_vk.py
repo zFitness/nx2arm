@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent.parent / 'gfx/tools'
 sys.path[:0] = [str(TOOLS), str(HERE)]
-import dmsh_facts, dmsh_chain, dmsv, shader_products, spv_half, spv_precise, spv_texture_offsets, spv_post   # noqa: E402  (DM_GAME picks the profile)
+import android_profile, dmsh_chain, dmsh_facts, dmsv, shader_products, spv_half, spv_post   # noqa: E402  (DM_GAME picks the profile), spv_precise, spv_texture_offsets, spv_texture_offsets   # noqa: E402  (DM_GAME picks the profile)  # noqa: E402  (DM_GAME picks the profile)
 from forkpool import fork_map   # noqa: E402  (the pool without /dev/shm's semaphores, as on Android)
 from shader_stage import glslc_stage   # a code area's stage: the package reader's rule (headerless compute code included)
 
@@ -31,6 +31,12 @@ ap.add_argument('--spirv-tools', help="the folder of spirv-dis, spirv-as and spi
 a = ap.parse_args()
 
 GAME = dmsh_chain.load_game()
+PROFILE = android_profile.AndroidProfile(GAME) if (GAME.dir / 'android.tsv').is_file() else None
+XLATE_ENV = dict(os.environ, DM_SHADER_CBUF_BOUNDS='0')
+if PROFILE:
+    for row in PROFILE.env:
+        key, value = row.split('=', 1)
+        if key == "DM_SHADER_CBUF_BOUNDS": XLATE_ENV[key] = value
 FACTS = dmsh_facts.load()
 MAP = str(GAME.table('shader_map.tsv'))
 XLATE_DLL = a.xlate or str(TOOLS / 'dmsh_xlate_bin/dmsh_xlate.dll')
@@ -511,7 +517,7 @@ def main():
         result = None
         try:
             jp = os.path.join(w, f'job_{abs(hash(ch[0]))}.json'); Path(jp).write_text(json.dumps([jobs[k] for k in ch]), encoding='utf-8')
-            result = subprocess.run([a.dotnet, XLATE_DLL, jp, w], capture_output=True, text=True, errors='replace')
+            result = subprocess.run([a.dotnet, XLATE_DLL, jp, w], capture_output=True, text=True, errors='replace', env=XLATE_ENV)
             shader_products.check_batch(result, len(ch))
             return result, None
         except Exception as e:

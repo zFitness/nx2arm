@@ -7,7 +7,7 @@
 # The front end depends on the shape: --play (the app's :play process) and --exe link the player's front, --lib links the upstream's APK front
 # (a standalone APK: a NativeActivity of its own). One front per build, never both.
 # Objects are rebuilt when a source or a header it includes changed (clang -MMD dependency files).
-import argparse, concurrent.futures as cf, os, platform, re, subprocess, sys
+import argparse, concurrent.futures as cf, os, platform, re, shutil, subprocess, sys
 from pathlib import Path
 
 DM = Path(__file__).resolve().parent.parent          # dm/
@@ -21,6 +21,7 @@ ap.add_argument('--exe', action='store_true'); ap.add_argument('--lib', action='
 ap.add_argument('--play', action='store_true', help="also libdmhost.so: the host statically linked with the app's JNI adapter (jni_android.c), one per game, for the app's :play process")
 ap.add_argument('--only-compile', action='store_true', help='compile every source and report errors, no link')
 ap.add_argument('--keep-going', action='store_true')
+ap.add_argument('--verbose', action='store_true', help='print the compiler\'s warnings too')
 ap.add_argument('-O', default='2')
 ap.add_argument('--gfx', default='vk', choices=('vk', 'null'), help='graphics backend: Vulkan or the null device')
 ap.add_argument('--os', default='android', choices=('android', 'linux'), help='target system: Android (the NDK\'s bionic) or Linux (this machine\'s own compiler and libc: the launcher\'s ELF, dm/linux/\'s front)')
@@ -107,7 +108,21 @@ TARGET = (['--target=aarch64-linux-gnu'] if Path(CC).name.startswith('clang') el
     else [f'--target=aarch64-linux-android{a.api}']
 out = Path(a.out) if a.out else DM / 'android/out' / (a.game + ('-release' if a.release else ''))
 DBG = [] if a.release else ['-g']
-obj = out / 'obj'; gen = out / 'gen'; obj.mkdir(parents=True, exist_ok=True); (gen / a.game).mkdir(parents=True, exist_ok=True)
+obj = out / 'obj'; gen = out / 'gen'
+
+def drop_other_bundle(root, out):
+    """In a player's bundle (root holds the VERSION packaging/build_bundle.py wrote): what another bundle version built in out goes first. A zip gives its sources the time the release
+    was built, so a newer release unpacked over an older one can hold sources older than the objects of the player's last port, which the file times below would keep"""
+    v = root / 'VERSION'; stamp = out / 'bundle.stamp'
+    if not v.exists(): return False
+    ver = v.read_text(encoding='utf-8')
+    if stamp.exists() and stamp.read_text(encoding='utf-8') == ver: return False
+    for d in ('obj', 'gen'): shutil.rmtree(out / d, ignore_errors=True)
+    for f in out.glob('lib*.so'): f.unlink()
+    out.mkdir(parents=True, exist_ok=True); stamp.write_text(ver, encoding='utf-8', newline='\n')
+    return True
+drop_other_bundle(DM.parent.parent, out)
+obj.mkdir(parents=True, exist_ok=True); (gen / a.game).mkdir(parents=True, exist_ok=True)
 
 # the game profile header, as the Makefile makes it
 subprocess.run([sys.executable, str(DM / 'games/game.py'), 'header', a.game, str(gen / a.game / 'game_profile.h')], check=True)
@@ -269,8 +284,9 @@ def compile_one(s):
     src = s
     if s.suffix == '.S':   # Mach-O assembly → ELF
         src = gen / (s.stem + '.elf.S')
-        if not src.exists() or src.stat().st_mtime < s.stat().st_mtime:
-            subprocess.run([sys.executable, str(DM / 'android/tools/darwin2elf.py'), str(s), str(src)], check=True)
+        conv = DM / 'android/tools/darwin2elf.py'
+        if not src.exists() or src.stat().st_mtime < max(s.stat().st_mtime, conv.stat().st_mtime):
+            subprocess.run([sys.executable, str(conv), str(s), str(src)], check=True)
     if not dep_stale(o, d, src): return s, o, 0, ''
     flags = VPX_FLAGS if 'third_party/libvpx' in str(rel).replace(os.sep, '/') else ZSTD_FLAGS if 'third_party/zstd' in str(rel).replace(os.sep, '/') else CIMGUI_BASE_FLAGS if str(rel).replace(os.sep, '/') == 'third_party/cimgui/cimgui.cpp' else CIMGUI_FLAGS if 'third_party/cimgui' in str(rel).replace(os.sep, '/') else TARGET + DBG if s.suffix == '.S' else CFLAGS + INC
     r = subprocess.run([CC] + CC_EXTRA + flags + ['-MMD', '-MF', str(d), '-c', str(src), '-o', str(o)], capture_output=True, text=True, errors='replace')
@@ -282,7 +298,7 @@ def build(files):
         for s, o, rc, err in ex.map(compile_one, files):
             objs.append(o)
             if rc: failed.append(s); print(f'--- {s.relative_to(DM)}\n{err.strip()}\n', file=sys.stderr)
-            elif err.strip() and '--verbose' in sys.argv: print(err, file=sys.stderr)
+            elif err.strip() and a.verbose: print(err, file=sys.stderr)
     return objs, failed
 
 # the sources of every shape: the host, the graphics, the one front. The old fork-owned lsfg/ chain is gone;

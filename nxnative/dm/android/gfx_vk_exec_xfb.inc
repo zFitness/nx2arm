@@ -174,7 +174,7 @@ static void vbuf_bound(VkCommandBuffer cb, uint32_t first, uint32_t nvert, uint3
         if (n > (16u << 20)) { VKRED_ONCE(87, "vertex stream %u: a draw reads %llu bytes of a %llu-byte binding: not bounded", s, (unsigned long long)n, (unsigned long long)sz); continue; }
         VkBuffer b; VkDeviceSize o; uint8_t *p = vk_scratch(n, 16, &b, &o);
         vk_ubd_read(S.vbuf[s].address, sz, p); memset(p + sz, 0, (size_t)(n - sz));
-        vkCmdBindVertexBuffers(cb, s, 1, &b, &o); g_bc.vb[s] = b; g_bc.vo[s] = o;
+        vkCmdBindVertexBuffers(cb, s, 1, &b, &o); g_vb_calls++; g_vb_binds++; g_bc.vb[s] = b; g_bc.vo[s] = o;
         if (g_vbound_n++ < 8) VKLOG("vertex stream %u: draw of %u vertices from %u (shader %016llx) reads %llu bytes past its bound %llu: bound as a copy padded with zeros",
                                     s, nvert, first, (unsigned long long)vsh->key, (unsigned long long)(n - sz), (unsigned long long)sz);
     }
@@ -773,7 +773,7 @@ static pthread_mutex_t g_cpipe_mu = PTHREAD_MUTEX_INITIALIZER;   // the replay t
 static VkPipeline compute_build(vkshader_t *cs, uint64_t um, uint64_t im) {   // (VkPipeline)1 when it fails
     VkDescriptorSetLayout dsl[5] = {cs->dsl}; VkPipeline p;
     int bs = build_begin();   // (the crash dump's note: build_pipeline)
-    if (bs >= 0) { snprintf(g_build[bs].what, sizeof g_build[bs].what, "compute pipeline, shader %016llx, integer-texel views %#llx/%#llx", (unsigned long long)cs->key, (unsigned long long)um, (unsigned long long)im); g_build[bs].phase = 1; }
+    if (bs >= 0) { snprintf(g_build[bs].what, sizeof g_build[bs].what, "compute pipeline, shader %016llx, integer-texel views %#llx/%#llx", (unsigned long long)cs->key, (unsigned long long)um, (unsigned long long)im); g_build[bs].ckey = cs->key; g_build[bs].phase = 1; }
     // DM_VK_SPV_ALT=1 in env.txt (with DM_VK_SPV_DIR): compute shaders take the alternative code too, from the start (compute_warm builds them all then, and they are kept)
     static int alt = -1; if (alt < 0) { const char *e = getenv("DM_VK_SPV_ALT"); alt = e && atoi(e); }
     VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0, {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, vk_sg_pin(VK_SHADER_STAGE_COMPUTE_BIT, cs->local), 0, VK_SHADER_STAGE_COMPUTE_BIT, vk_shader_module(cs, um, im, alt && !um && !im ? 1u << 31 : 0, 0, 0, 0), "main", NULL}, vk_pipeline_layout(dsl, 1), VK_NULL_HANDLE, -1};   // (pNext: DM_VK_SUBGROUP_PIN)
@@ -806,20 +806,6 @@ static int compute_used(uint64_t *out, int max) {   // the keys the game dispatc
     fclose(f);
     return n;
 }
-// The shader whose build crashed the driver's compiler last time: the warm-up writes the key before every build (DM_ROOT/vk_compute_skip.txt), so a crash leaves the
-// culprit behind and the next run skips it instead of dying the same way
-static uint64_t compute_skip(void) {
-    const char *root = getenv("DM_ROOT"); if (!root) return 0;
-    char path[1024]; snprintf(path, sizeof path, "%s/vk_compute_skip.txt", root);
-    FILE *f = fopen(path, "rb"); if (!f) return 0;
-    unsigned long long k = 0; if (fscanf(f, "%llx", &k) != 1) k = 0; fclose(f);
-    return (uint64_t)k;
-}
-static void compute_skip_set(uint64_t key) {
-    const char *root = getenv("DM_ROOT"); if (!root) return;
-    char path[1024]; snprintf(path, sizeof path, "%s/vk_compute_skip.txt", root);
-    FILE *f = fopen(path, "w"); if (f) { fprintf(f, "%016llx\n", (unsigned long long)key); fflush(f); fclose(f); }
-}
 // Compute pipelines made ahead. One depends only on its shader (and integer-texel variants, rare), and building one costs Adreno 45-105 ms: Super Mario Odyssey's
 // particle emitters run on compute shaders (EffectPtcl), and the first cap throw at a breakable object built one on the replay thread (a 65 ms frame), the first scenes
 // several. A game has few (Odyssey 41), so at the first submission a background thread builds the compute shaders the game dispatched with no integer-texel variant (up to a cap, below)
@@ -836,15 +822,11 @@ static void *compute_warm(void *arg) {
     // (Adreno 650, 8 GB) ran out of GPU memory loading the first area (vkAllocateMemory -2 at a 4 MB pool). DM_VK_COMPUTE_WARM_MAX (start-up, default 256): the most made ahead
     { const char *e = getenv("DM_VK_COMPUTE_WARM_MAX"); int cap = e ? atoi(e) : 256;
       if (nu > cap) { VKLOG("compute pipelines made ahead: none, the game dispatched %d compute shaders (more than %d, DM_VK_COMPUTE_WARM_MAX)", nu, cap); return NULL; } }
-    uint64_t skip = compute_skip();
-    if (skip) VKLOG("compute pipelines made ahead: the shader %016llx is skipped (its build crashed the driver's compiler last time)", (unsigned long long)skip);
     for (int i = 0; i < nu; i++) {
         uint64_t key = used[i];
-        if (key == skip) continue;
         uint64_t ck[3] = {key, 0, 0};
         pthread_mutex_lock(&g_cpipe_mu); int have = nvn_hm_get(&g_cpipes, ck) != NULL; pthread_mutex_unlock(&g_cpipe_mu);
-        vkshader_t *cs = have ? NULL : vk_shader(key, 5); if (!cs) continue;
-        compute_skip_set(key);   // if the driver crashes in this build, the next run knows which shader it was
+        vkshader_t *cs = have || cskip_has(key) ? NULL : vk_shader(key, 5); if (!cs) continue;   // (cskip_has: its compile crashed this driver before)
         VkPipeline p = compute_build(cs, 0, 0); made++;
         pthread_mutex_lock(&g_cpipe_mu); if (!nvn_hm_get(&g_cpipes, ck)) nvn_hm_put(&g_cpipes, ck, p); else if (p != (void *)1) vkDestroyPipeline(V.dev, p, NULL); pthread_mutex_unlock(&g_cpipe_mu);
     }
@@ -879,6 +861,7 @@ static int dispatch_indirect_spans(uint64_t addr, VkBuffer src[3], VkBufferCopy 
 static void dispatch(const p_dispatch *d) {
     vkshader_t *cs = S.sh[5];
     if (!cs) { VKRED_ONCE(60, "dispatch with no compute shader in the bundle: skipped"); return; }
+    if (g_ncskip && cskip_has(cs->key)) { VKRED_ONCE(62, "dispatch of a compute shader whose pipeline compile crashed this driver in an earlier run: left out (vk_compute_crashed.txt)"); return; }
     shader_cpu_ready(cs, 5);
     VkBuffer src[3]; VkBufferCopy spans[3]; int nspans = 0;
     if (d->ind && !(nspans = dispatch_indirect_spans(d->ind, src, spans))) { VKRED_ONCE(61, "indirect dispatch arguments are not a valid aligned memory pool range: %#llx", (unsigned long long)d->ind); return; }

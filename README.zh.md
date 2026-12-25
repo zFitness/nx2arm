@@ -18,7 +18,7 @@
 
 | 🎮 **游戏数量** | 📱 **安卓 + ARM Linux** | 🤖 **内置 Agent** | 📚 **移植案例与文档** |
 |:---:|:---:|:---:|:---:|
-| **[<!-- count:ported -->119 / 220<!-- /count --> 个档案](docs/PORT_CHECKLIST.md)**<br>所有游戏都可以尝试移植 | 手机 APK 与 ARM64 Linux 启动器（AppImage）<br>同一套移植流水线，设备自己构建 | 跑在设备自己的 Linux 环境里<br>离线案例知识库，自己读日志排错 | [移植指南](docs/PORTING_GUIDE.md) · [完整清单](docs/PORT_CHECKLIST.md)<br>[快速开始](docs/GETTING_STARTED.md) |
+| **[<!-- count:ported -->199 / 297<!-- /count --> 个档案](docs/PORT_CHECKLIST.md)**<br>所有游戏都可以尝试移植 | 手机 APK 与 ARM64 Linux 启动器（AppImage）<br>同一套移植流水线，设备自己构建 | 跑在设备自己的 Linux 环境里<br>离线案例知识库，自己读日志排错 | [移植指南](docs/PORTING_GUIDE.md) · [完整清单](docs/PORT_CHECKLIST.md)<br>[快速开始](docs/GETTING_STARTED.md) |
 
 </div>
 
@@ -163,7 +163,7 @@ PC 端工具由上游 nx2android 发布；本仓库的发布页放 APK、档案�
 
 ## 游戏
 
-移植器自带 **<!-- count:ported -->119 / 220<!-- /count -->** 个档案，所有游戏都可以尝试移植。这里不逐款罗列：每款游戏的状态、版本、实测设备与署名都在 [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md)。
+移植器自带 **<!-- count:ported -->199 / 297<!-- /count -->** 个档案，所有游戏都可以尝试移植。这里不逐款罗列：每款游戏的状态、版本、实测设备与署名都在 [docs/PORT_CHECKLIST.md](docs/PORT_CHECKLIST.md)。
 
 ## 限制
 

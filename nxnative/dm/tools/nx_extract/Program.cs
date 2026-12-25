@@ -57,6 +57,7 @@ static class P {
         }
     }
 
+    static ulong g_program;   // --program N (Extract): 0 = program 0, the game or a multi-program application's first program
     static int Extract(string[] a) {
         bool manifest = Array.IndexOf(a, "--manifest") >= 0; a = Array.FindAll(a, s => s != "--manifest");
         g_allow = Array.IndexOf(a, "--allow-damaged") >= 0; a = Array.FindAll(a, s => s != "--allow-damaged");
@@ -64,6 +65,9 @@ static class P {
         var kept = new List<string>(a.Length);
         for (int i = 0; i < a.Length; i++) {
             if (a[i] == "--version") { if (i + 1 >= a.Length) { Console.Error.WriteLine("[RED] --version needs a number"); return 2; } verArg = a[i + 1]; i++; continue; }
+            // --program N: program N of a multi-program application (Piczle Lines DX Bundle: a launcher, program 0, starts its two games, 1 and 2, with oe::ExecuteProgram), title ID
+            // program 0's + N; the host runs one program, so a port of program N boots it without the launcher
+            if (a[i] == "--program") { if (i + 1 >= a.Length) { Console.Error.WriteLine("[RED] --program needs a number"); return 2; } g_program = Convert.ToUInt64(a[i + 1]); i++; continue; }
             kept.Add(a[i]);
         }
         a = kept.ToArray();
@@ -77,6 +81,7 @@ static class P {
         // the GameCard NCA, the update the Download one, whose RomFS is a patch (BKTR) over the game's. Reading the
         // patch as if it were the game gives a RomFS that cannot be read (its bucket tree's offsets do not fit).
         Nca baseProg = PickGame(basePkg) ?? throw new Exception("no Program NCA in the base NSP");
+        if (g_program != 0) baseProg = Pick(basePkg, NcaContentType.Program, baseProg.Header.TitleId + g_program) ?? throw new Exception($"no Program NCA of program {g_program} in the base NSP");
         Nca updProg = updPkg == null ? PickUpdate(basePkg, baseProg)
                                      : Pick(updPkg, NcaContentType.Program, baseProg.Header.TitleId) ?? throw new Exception("no Program NCA of the base game's program in the update NSP");
         // the control data of the update, when there is one: it holds the version that is packed

@@ -14,7 +14,7 @@ import host_cc             # noqa: E402
 def core_sources():
     for p in sorted(DM.rglob('*')):
         rel = p.relative_to(DM).as_posix()
-        if p.suffix in ('.c', '.h', '.inc', '.m') and not rel.startswith(('third_party/', 'games/', 'android/out/')) and '/tests/' not in f'/{rel}' and p.is_file():
+        if (p.suffix in ('.c', '.h', '.inc', '.m') and not rel.startswith(('third_party/', 'games/', 'android/out/')) or p.suffix == '.py' and rel.startswith('android/tools/')) and '/tests/' not in f'/{rel}' and p.is_file():
             yield rel, p.read_text(encoding='utf-8', errors='replace')
 
 
