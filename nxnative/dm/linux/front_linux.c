@@ -24,6 +24,10 @@
 // Keyboard mapping (v1, no remapper yet): WASD = left stick, arrows = d-pad,
 // J=A K=B U=X I=Y, Q=ZL E=ZR, 1=L 2=R, Return=Plus, Backspace=Minus.
 // Real controllers: SDL3's gamepad API, standard layout → dm_pad_set_player.
+// Touchscreen: SDL's finger events go to the game's touch screen (dm_touch_set) while the pause menu is
+// closed, as front_android.c's touches outside the gamepad controls do; the menu takes them while open.
+// Real mouse events stay an independent pointer path: the menu uses them while open, and while closed
+// the left button is sent as one separate touch point alongside the finger touches.
 // The pause menu: F8 / Insert / R3+L2 open it (Esc, B or the shortcut again closes);
 // while it is open every key and pad press goes to the menu and nothing reaches the game.
 #include "front.h"
@@ -45,6 +49,7 @@ uint64_t now_ns(void);
 #include <string.h>
 #include <dirent.h>
 #include <errno.h>
+#include <dlfcn.h>
 
 // gfx_vk_present（DM_LINUX）把窗口当 opaque 的 ANativeWindow 用：同一 opaque 类型对接
 typedef struct SDL_Window ANativeWindow;
@@ -475,11 +480,170 @@ static void menu_key(uint64_t bit) {   // a controller key pressed while the men
     else if (bit == DM_BTN_A) menu_do(hi < 0 ? OVM_RESUME : item);
     else if (bit == DM_BTN_B || bit == DM_BTN_PLUS) menu_close();
 }
+// The game's touch screen (front.h dm_touch_set): SDL finger events while the pause menu is closed,
+// normalized to the picture inside the window (dm_picture_rect, gfx_vk_present.c) as front_android.c
+// does. Each finger takes the lowest free slot 0..15, unchanged until it lifts. A real mouse pointer
+// while the menu is closed is an independent input and uses one synthetic finger id in the same table;
+// touch itself comes only from the system's SDL finger events (a system without touch delivers none).
+static struct { SDL_FingerID id; int used; float x, y; } g_finger[16];
+__attribute__((weak)) void dm_picture_rect(float r[4]);   // gfx_vk_present.c
+static void touch_clear(void) {
+    memset(g_finger, 0, sizeof g_finger);
+    dm_touch_set(NULL, 0);
+}
+static void touch_publish(void) {
+    dm_touch t[16]; int n = 0;
+    float pic[4] = {0, 0, 1, 1}; if (dm_picture_rect) dm_picture_rect(pic); if (pic[2] <= 0 || pic[3] <= 0) pic[2] = pic[3] = 1;
+    for (int i = 0; i < 16; i++) if (g_finger[i].used) {
+        t[n].id = (uint32_t)i;
+        t[n].x = (g_finger[i].x - pic[0]) / pic[2];
+        t[n].y = (g_finger[i].y - pic[1]) / pic[3];
+        n++;
+    }
+    dm_touch_set(t, n);
+}
+static int touch_slot(SDL_FingerID id) {
+    for (int i = 0; i < 16; i++) if (g_finger[i].used && g_finger[i].id == id) return i;
+    return -1;
+}
+static void game_touch(Uint32 type, SDL_FingerID id, float x, float y) {
+    int i = touch_slot(id);
+    if (type == SDL_EVENT_FINGER_DOWN) {
+        if (i < 0) for (i = 0; i < 16 && g_finger[i].used; i++) {}
+        if (i >= 16) return;
+        g_finger[i].id = id; g_finger[i].used = 1; g_finger[i].x = x; g_finger[i].y = y;
+        touch_publish();
+    } else if (type == SDL_EVENT_FINGER_MOTION) {
+        if (i < 0) return;
+        g_finger[i].x = x; g_finger[i].y = y; touch_publish();
+    } else if (i >= 0) {   // FINGER_UP / FINGER_CANCELED
+        g_finger[i].used = 0; touch_publish();
+    }
+}
+#define MOUSE_FINGER_ID ((SDL_FingerID)0xFFFFFFFFFFFFFFFFull)
+static int g_mouse_touch_note;
+enum { AMOTION_EVENT_ACTION_DOWN, AMOTION_EVENT_ACTION_UP, AMOTION_EVENT_ACTION_MOVE, AMOTION_EVENT_ACTION_CANCEL };   // Android's values (front_android.c's menu_touch uses them)
+// X11 touch mode: gamescope's TouchClickMode is read from the STEAM_TOUCH_CLICK_MODE root property.
+// The front asks for passthrough (4) once at startup; Steam Input also writes this property per app
+// (Steam UI 769 -> 4, the game app -> 1), so the watcher below restores 4 when the game is focused
+// and the property is changed away from passthrough. If the way the touch click mode is configured
+// or modified changes (a different property, a gamescope convar, or Steam stops writing it), update
+// this watcher and x11_touch_passthrough() together.
+static int g_x11_touch;   // X11: the gamescope root property was set to passthrough, so SDL finger events deliver the touch screen
+static void *g_x11_lib, *g_x11_dpy; static unsigned long g_x11_root, g_x11_atom;
+static int (*g_x11_change_prop)(void*, unsigned long, unsigned long, unsigned long, int, int, const unsigned char*, int);
+static int (*g_x11_sync)(void*, int);
+static unsigned long (*g_x11_root_of)(void*);
+static unsigned long (*g_x11_intern)(void*, const char*, int);
+static void *(*g_x11_open_display)(const char*);
+static const char *(*g_x11_display_string)(void*);
+static int (*g_x11_select_input)(void*, unsigned long, long);
+static int (*g_x11_pending)(void*);
+static int (*g_x11_next_event)(void*, void*);
+static int (*g_x11_get_prop)(void*, unsigned long, unsigned long, long, long, int, unsigned long, unsigned long*, int*, unsigned long*, unsigned long*, unsigned char**);
+static int (*g_x11_free_prop)(void*);
+static struct { void *dpy; unsigned long root, atom; } g_x11_watch[2];
+static int g_x11_watch_n, g_x11_watch_touch, g_x11_watch_pending;
+static uint64_t g_x11_watch_ns;   // the property watcher polls at most every 100 ms
+static void x11_set_click_mode(void *dpy, unsigned long root, unsigned long atom) {
+    unsigned long v = 4;   // gamescope TouchClickModes::Passthrough: send wl_touch, no touch-to-pointer emulation
+    g_x11_change_prop(dpy, root, atom, 6 /* XA_CARDINAL */, 32, 0, (const unsigned char *)&v, 1);
+    g_x11_sync(dpy, 0);
+}
+static int x11_touch_passthrough(void) {
+    if (!g_x11_dpy) {
+        if (strcmp(SDL_GetCurrentVideoDriver(), "x11") != 0) return 0;
+        const char *desk = getenv("XDG_CURRENT_DESKTOP");
+        if (!getenv("GAMESCOPE_WAYLAND_DISPLAY") && (!desk || strcmp(desk, "gamescope") != 0)) return 0;   // plain desktop X11: no gamescope touch mode
+        SDL_PropertiesID props = SDL_GetWindowProperties(g_win);
+        void *dpy = props ? SDL_GetPointerProperty(props, "SDL.window.x11.display", NULL) : NULL;
+        if (!dpy) return 0;
+        void *h = dlopen("libX11.so.6", RTLD_LAZY | RTLD_LOCAL);
+        if (!h) return 0;
+        g_x11_lib = h;
+        g_x11_root_of = (void*)dlsym(h, "XDefaultRootWindow");
+        g_x11_intern = (void*)dlsym(h, "XInternAtom");
+        g_x11_change_prop = (void*)dlsym(h, "XChangeProperty");
+        g_x11_sync = (void*)dlsym(h, "XSync");
+        if (!g_x11_root_of || !g_x11_intern || !g_x11_change_prop || !g_x11_sync) return 0;
+        unsigned long atom = g_x11_intern(dpy, "STEAM_TOUCH_CLICK_MODE", 1);
+        if (!atom) return 0;
+        g_x11_dpy = dpy; g_x11_root = g_x11_root_of(dpy); g_x11_atom = atom;
+    }
+    x11_set_click_mode(g_x11_dpy, g_x11_root, g_x11_atom);
+    if (!g_x11_touch) { g_x11_touch = 1; fprintf(stderr, "[front] touch: STEAM_TOUCH_CLICK_MODE -> 4 (passthrough)\n"); }
+    return 1;
+}
+static void x11_watch_add(const char *name) {
+    if (!g_x11_open_display || g_x11_watch_n >= 2) return;
+    void *dpy = g_x11_open_display(name);
+    if (!dpy) return;
+    unsigned long root = g_x11_root_of(dpy);
+    unsigned long atom = g_x11_intern(dpy, "STEAM_TOUCH_CLICK_MODE", 1);
+    if (!atom) return;
+    g_x11_select_input(dpy, root, 1L << 22 /* PropertyChangeMask */);
+    g_x11_sync(dpy, 0);
+    g_x11_watch[g_x11_watch_n].dpy = dpy; g_x11_watch[g_x11_watch_n].root = root; g_x11_watch[g_x11_watch_n].atom = atom;
+    g_x11_watch_n++;
+}
+static void x11_watch_init(void) {
+    if (!g_x11_touch || g_x11_watch_touch || !g_x11_lib) return;
+    g_x11_open_display = (void*)dlsym(g_x11_lib, "XOpenDisplay");
+    g_x11_display_string = (void*)dlsym(g_x11_lib, "XDisplayString");
+    g_x11_select_input = (void*)dlsym(g_x11_lib, "XSelectInput");
+    g_x11_pending = (void*)dlsym(g_x11_lib, "XPending");
+    g_x11_next_event = (void*)dlsym(g_x11_lib, "XNextEvent");
+    g_x11_get_prop = (void*)dlsym(g_x11_lib, "XGetWindowProperty");
+    g_x11_free_prop = (void*)dlsym(g_x11_lib, "XFree");
+    if (!g_x11_open_display || !g_x11_display_string || !g_x11_select_input || !g_x11_pending || !g_x11_next_event || !g_x11_get_prop || !g_x11_free_prop) return;
+    int nt = 0; SDL_TouchID *devs = SDL_GetTouchDevices(&nt); if (devs) SDL_free(devs);
+    if (nt <= 0) return;   // no touch device: nothing to keep on the touch path
+    g_x11_watch_touch = 1;
+    x11_watch_add(":0");   // Steam's Xwayland root, where Steam Input writes the property
+    const char *own = g_x11_dpy ? g_x11_display_string(g_x11_dpy) : NULL;
+    if (own && strcmp(own, ":0") != 0) x11_watch_add(own);
+    if (g_x11_watch_n) fprintf(stderr, "[front] touch: watching STEAM_TOUCH_CLICK_MODE (%d touch device%s)\n", nt, nt == 1 ? "" : "s");
+}
+static void x11_watch_poll(void) {
+    if (!g_x11_watch_touch || !g_x11_touch) return;
+    struct xprop_event { int type; unsigned long serial; int send_event; void *display; unsigned long window; unsigned long atom; unsigned long time; int state; };
+    unsigned char evbuf[256] __attribute__((aligned(8)));
+    for (int i = 0; i < g_x11_watch_n; i++) {
+        void *dpy = g_x11_watch[i].dpy;
+        while (g_x11_pending(dpy) > 0) {
+            g_x11_next_event(dpy, evbuf);
+            struct xprop_event pe; memcpy(&pe, evbuf, sizeof pe);
+            if (pe.type != 28 /* PropertyNotify */ || pe.atom != g_x11_watch[i].atom) continue;
+            g_x11_watch_pending |= 1 << i;   // apply one main-loop pass later, outside the event loop and coalesced
+        }
+    }
+}
+static void x11_watch_apply(void) {
+    if (!g_x11_watch_touch || !g_x11_touch || !g_x11_watch_pending) return;
+    int mask = g_x11_watch_pending; g_x11_watch_pending = 0;
+    if (!(SDL_GetWindowFlags(g_win) & SDL_WINDOW_INPUT_FOCUS) || unseen()) return;
+    for (int i = 0; i < g_x11_watch_n; i++) if (mask & (1 << i)) {
+        void *dpy = g_x11_watch[i].dpy;
+        unsigned long at = 0, n = 0, ba = 0; int af = 0; unsigned char *data = NULL;
+        int r = g_x11_get_prop(dpy, g_x11_watch[i].root, g_x11_watch[i].atom, 0, 4, 0, 0, &at, &af, &n, &ba, &data);
+        unsigned long v = 0; int have = 0;
+        if (r == 0 && data) { if (n > 0) { memcpy(&v, data, sizeof v); have = 1; } g_x11_free_prop(data); }
+        if (!have || v == 4) continue;   // our own write or Steam's Steam-UI write: nothing to do
+        fprintf(stderr, "[front] touch: STEAM_TOUCH_CLICK_MODE changed to %lu while the game is focused; restoring 4 on that display\n", v);
+        x11_set_click_mode(dpy, g_x11_watch[i].root, g_x11_watch[i].atom);   // same root: gamescope sees 1 then 4 in order
+    }
+}
+static void mouse_touch(Uint32 type, SDL_MouseID which, float x, float y, int tw, int th) {
+    if (which == SDL_TOUCH_MOUSEID || tw <= 0 || th <= 0) return;   // SDL's synthetic mouse from a finger: the finger event already feeds the game
+    if (!g_mouse_touch_note) { g_mouse_touch_note = 1; fprintf(stderr, "[front] touch: pointer events feed the game's touch screen\n"); }
+    game_touch(type, MOUSE_FINGER_ID, x / (float)tw, y / (float)th);
+}
 static void menu_open(int hi) {
     if (!g_guest_on || atomic_exchange(&g_menu, 1)) return;
     atomic_store(&g_menu_hi, hi); atomic_store(&g_menu_scroll, 0);
     g_kbd_btn = 0; k_up = k_down = k_left = k_right = 0; stick_recompute();
     dm_input_set(0, 0, 0, 0, 0);   // nothing stays pressed in the game
+    touch_clear();   // nor on the game's touch screen while the menu is open
     for (int i = 0; i < DM_PLAYERS; i++) dm_pad_set_player(i, 0, 0, 0, 0, 0);
     dm_menu_hold(1); dm_haptics_suspend(4, 1);   // reason 4: the menu holds the game (as on Android)
     dm_overlay_redraw();
@@ -495,7 +659,6 @@ static void menu_close(void) {
 // The touch and the mouse (the Droidspaces display's input reaches SDL): a press on a row does it when
 // it lifts there; a tap outside the panel or on the menu button closes. The panel's geometry is
 // overlay_layout.h's (the same the draw uses), so a hit and its paint agree.
-enum { AMOTION_EVENT_ACTION_DOWN, AMOTION_EVENT_ACTION_UP, AMOTION_EVENT_ACTION_MOVE, AMOTION_EVENT_ACTION_CANCEL };   // Android's values (front_android.c's menu_touch uses them)
 static int g_menu_ptr = -1, g_menu_row = -2;
 static float g_menu_down_y; static int g_menu_down_scroll, g_menu_scrolled, g_menu_can_scroll;
 static int menu_button_at(float x, float y, float W, float H) {   // the menu button (☰) under (x, y), 1 if on it — the overlay's only control on this platform (no virtual gamepad)
@@ -659,6 +822,8 @@ void front_run(void (*guest)(void)) {
     fprintf(stderr, "[front] window up (fullscreen, %s, %d x %d pixels, loader %s)\n", SDL_GetCurrentVideoDriver(), pw, ph,
             g_gipa ? "loaded through SDL" : "NOT LOADED");
     for (Uint32 i = 0; i < g_nsext; i++) fprintf(stderr, "[front]   instance extension %s\n", g_sext[i]);
+    x11_touch_passthrough();   // X11: make gamescope deliver the touchscreen as touch events
+    x11_watch_init();          // and keep Steam Input from leaving a focused game on pointer emulation
     if (dm_front_vk_window_thread) dm_front_vk_window_thread();   // this thread owns the window: said before the guest starts, whose present
                                                                   // thread -- and the surface handshake with it -- both come out of that
     // DM_VK_TESTCARD=<ms>: the present chain on its own -- no guest, the window shows the test card from this loop
@@ -708,21 +873,33 @@ void front_run(void (*guest)(void)) {
                     if (ev.window.type == SDL_EVENT_WINDOW_RESIZED) g_resized_logged = now_ns();
                     fprintf(stderr, "[front] window %s: %d x %d%s\n", wev(ev.window.type), (int)ev.window.data1, (int)ev.window.data2, unseen() ? " (not seen)" : "");
                 }
+                if (ev.window.type == SDL_EVENT_WINDOW_FOCUS_LOST || ev.window.type == SDL_EVENT_WINDOW_HIDDEN || ev.window.type == SDL_EVENT_WINDOW_MINIMIZED || ev.window.type == SDL_EVENT_WINDOW_OCCLUDED) touch_clear();
                 break;
             case SDL_EVENT_KEY_DOWN: if (ev.key.repeat) break; if (menu_key_event(ev.key.key, 1)) break;   // the menu (or its opening shortcut) takes it
                 fprintf(stderr, "[front] key down %d\n", (int)ev.key.key); key_apply(ev.key.key, 1); break;
             case SDL_EVENT_KEY_UP: if (ev.key.repeat) break; if (menu_key_event(ev.key.key, 0)) break;   // a release while the menu is open: the game never saw the press
                 key_apply(ev.key.key, 0); break;
-            case SDL_EVENT_MOUSE_MOTION: if (atomic_load(&g_menu)) { int tw = 0, th = 0; SDL_GetWindowSize(g_win, &tw, &th); menu_touch(AMOTION_EVENT_ACTION_MOVE, ev.motion.x, ev.motion.y, (float)tw, (float)th); } break;
-            case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP:
-                if (atomic_load(&g_menu)) { int tw = 0, th = 0; SDL_GetWindowSize(g_win, &tw, &th); menu_touch(ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? AMOTION_EVENT_ACTION_DOWN : AMOTION_EVENT_ACTION_UP, ev.button.x, ev.button.y, (float)tw, (float)th); }
-                break;
-            case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_UP: {
-                if (!atomic_load(&g_menu)) break;   // the game has no touch of its own on this platform
+            case SDL_EVENT_MOUSE_MOTION: {
                 int tw = 0, th = 0; SDL_GetWindowSize(g_win, &tw, &th);
-                float x = ev.tfinger.x * tw, y = ev.tfinger.y * th;   // the finger's coordinates are normalized
+                if (atomic_load(&g_menu)) menu_touch(AMOTION_EVENT_ACTION_MOVE, ev.motion.x, ev.motion.y, (float)tw, (float)th);
+                else if (ev.motion.state & SDL_BUTTON_LMASK) mouse_touch(SDL_EVENT_FINGER_MOTION, ev.motion.which, ev.motion.x, ev.motion.y, tw, th);
+                else if (touch_slot(MOUSE_FINGER_ID) >= 0) mouse_touch(SDL_EVENT_FINGER_UP, ev.motion.which, ev.motion.x, ev.motion.y, tw, th);
+                break;
+            }
+            case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: {
+                int tw = 0, th = 0; SDL_GetWindowSize(g_win, &tw, &th);
+                if (atomic_load(&g_menu)) menu_touch(ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? AMOTION_EVENT_ACTION_DOWN : AMOTION_EVENT_ACTION_UP, ev.button.x, ev.button.y, (float)tw, (float)th);
+                else if (ev.button.button == SDL_BUTTON_LEFT) mouse_touch(ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? SDL_EVENT_FINGER_DOWN : SDL_EVENT_FINGER_UP, ev.button.which, ev.button.x, ev.button.y, tw, th);
+                break;
+            }
+            case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_UP: case SDL_EVENT_FINGER_CANCELED: {
                 touch_note((uint32_t)ev.tfinger.fingerID);
-                menu_touch(ev.type == SDL_EVENT_FINGER_DOWN ? AMOTION_EVENT_ACTION_DOWN : ev.type == SDL_EVENT_FINGER_UP ? AMOTION_EVENT_ACTION_UP : AMOTION_EVENT_ACTION_MOVE, x, y, (float)tw, (float)th);
+                if (atomic_load(&g_menu)) {
+                    int tw = 0, th = 0; SDL_GetWindowSize(g_win, &tw, &th);
+                    float x = ev.tfinger.x * tw, y = ev.tfinger.y * th;   // the finger's coordinates are normalized
+                    int action = ev.type == SDL_EVENT_FINGER_DOWN ? AMOTION_EVENT_ACTION_DOWN : ev.type == SDL_EVENT_FINGER_UP ? AMOTION_EVENT_ACTION_UP : ev.type == SDL_EVENT_FINGER_CANCELED ? AMOTION_EVENT_ACTION_CANCEL : AMOTION_EVENT_ACTION_MOVE;
+                    menu_touch(action, x, y, (float)tw, (float)th);
+                } else game_touch(ev.type, ev.tfinger.fingerID, ev.tfinger.x, ev.tfinger.y);
                 break;
             }
             case SDL_EVENT_GAMEPAD_ADDED: {
@@ -755,6 +932,11 @@ void front_run(void (*guest)(void)) {
             if (g_quit) break;
         }
         if (g_quit) break;
+        if (g_x11_watch_touch && g_x11_touch && now_ns() - g_x11_watch_ns >= 100000000ull) {
+            g_x11_watch_ns = now_ns();
+            x11_watch_apply();   // deferred one pass: write 4 only after the event loop, coalesced
+            x11_watch_poll();    // PropertyNotify events become pending for the next pass
+        }
         px_publish();   // what the swapchain is sized to, or nothing while the window is not seen
         dm_observe_tick();
         padcmd_tick();   // the pad relay (SDL gamepad context) is unused in this environment: its state never varies here
