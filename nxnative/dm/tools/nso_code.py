@@ -1,3 +1,8 @@
+try:
+    import zbic
+except ImportError:
+    zbic = None
+
 #!/usr/bin/env python3
 """Where an NSO's text segment holds code: function ranges from .eh_frame, and data blocks in the text that no function covers.
 patch_nso.py and insn_census.py import it. Usage on its own: nso_code.py <module.nso | decompressed image .bin> (lists the data blocks)
@@ -114,7 +119,7 @@ if __name__ == '__main__':
         img = bytearray(segs[2][1] + segs[2][2])
         for i, (fo, mo, sz) in enumerate(segs):
             seg = raw[fo:fo + csz[i]]
-            img[mo:mo + sz] = lz4.block.decompress(seg, uncompressed_size=sz) if flags >> i & 1 else seg
+            img[mo:mo + sz] = (zbic.decompress(bytes(seg)) if (flags & 0x80 or seg[:4] == b'ZBIC') else lz4.block.decompress(seg, uncompressed_size=sz)) if flags >> i & 1 else seg
         text_end = segs[0][2]
     else:
         img = raw; text_end = int(sys.argv[2], 0)

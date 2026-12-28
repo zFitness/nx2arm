@@ -1,3 +1,8 @@
+try:
+    import zbic
+except ImportError:
+    zbic = None
+
 #!/usr/bin/env python3
 # Unreal Engine game files for the shader tools: pak files (version 11, UE 4.26 and later; Octopath Traveler 0 is UE5), shader code archives (.ushaderbytecode version 2) and the job files the Mac host decodes Oodle with
 # (DM_OODLE_JOB, dm/host/hle_oodle.c). Octopath Traveler 0 keeps everything in one pak, Octopath_Traveler0/Content/Paks/pakchunk0-Switch.pak (1.5 GB, 159,757 files): its index is AES-256 encrypted,
@@ -123,7 +128,7 @@ def nso_image(path):
     img = bytearray(segs[2][1] + segs[2][2])
     for i, (fo, mo, sz) in enumerate(segs):
         raw = d[fo:fo + csz[i]]
-        img[mo:mo + sz] = lz4.block.decompress(raw, uncompressed_size=sz) if flags >> i & 1 else raw
+        img[mo:mo + sz] = (zbic.decompress(bytes(raw)) if (flags & 0x80 or raw[:4] == b'ZBIC') else lz4.block.decompress(raw, uncompressed_size=sz)) if flags >> i & 1 else raw
     return bytes(img), segs[1][1], segs[2][1] + segs[2][2]
 
 class OodleHost:

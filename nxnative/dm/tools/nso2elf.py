@@ -1,3 +1,8 @@
+try:
+    import zbic
+except ImportError:
+    zbic = None
+
 #!/usr/bin/env python3
 """NSO -> ELF64 (AArch64, ET_DYN) so Ghidra's stock ELF loader can analyze a Switch module.
 Usage: nso2elf.py <module.nso> <out.elf>
@@ -19,7 +24,7 @@ def load(path):
     img = bytearray(segs[2][1] + segs[2][2])
     for i, (fo, mo, sz) in enumerate(segs):
         raw = d[fo:fo + csz[i]]
-        if flags >> i & 1: raw = lz4.block.decompress(raw, uncompressed_size=sz)
+        if flags >> i & 1: raw = zbic.decompress(bytes(raw)) if (flags & 0x80 or raw[:4] == b'ZBIC') else lz4.block.decompress(raw, uncompressed_size=sz)
         if len(raw) != sz: sys.exit('segment %d size mismatch' % i)
         img[mo:mo + sz] = raw
     return bytes(img), [(mo, sz) for _, mo, sz in segs], bss, d[0x40:0x60]
