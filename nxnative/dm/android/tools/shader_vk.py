@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent.parent / 'gfx/tools'
 sys.path[:0] = [str(TOOLS), str(HERE)]
-import android_profile, dmsh_chain, dmsh_facts, dmsv, shader_products, spv_half, spv_post   # noqa: E402  (DM_GAME picks the profile), spv_precise, spv_texture_offsets, spv_texture_offsets   # noqa: E402  (DM_GAME picks the profile)  # noqa: E402  (DM_GAME picks the profile)
+import android_profile, dmsh_chain, dmsh_facts, dmsv, shader_products, spv_half, spv_post, spv_precise, spv_texture_offsets   # noqa: E402  (DM_GAME picks the profile)
 from forkpool import fork_map   # noqa: E402  (the pool without /dev/shm's semaphores, as on Android)
 from shader_stage import glslc_stage   # a code area's stage: the package reader's rule (headerless compute code included)
 
